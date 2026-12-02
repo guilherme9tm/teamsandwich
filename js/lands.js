@@ -17,45 +17,101 @@ const Lands = (() => {
   };
   const active = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('view') === 'lands' && CardData.game === 'mtg';
   let cycle = 'fetch';
-  let color = '';
-  let format = '';
   let name = '';
   function query() {
     const names = cycles[cycle].cards.map(card => `!"${card}"`).join(' or ');
-    return `t:land (${names})${color ? ` id<=${color}` : ''}${format ? ` legal:${format}` : ''}`;
+    return `t:land (${names})`;
   }
   function includes(cycleId, cardName) {
     return !!cycles[cycleId]?.cards.includes(cardName.split(' // ')[0]);
   }
+  let selectionVersion = 0;
+  async function selectCycle(id, controls) {
+    if (id === cycle) return;
+    cycle = id;
+    const version = ++selectionVersion;
+    controls.querySelectorAll('[data-cycle]').forEach(button => {
+      button.setAttribute('aria-pressed', String(button.dataset.cycle === cycle));
+    });
+    searchController.abort();
+    while (isLoadingCards) await new Promise(resolve => setTimeout(resolve, 20));
+    if (version !== selectionVersion) return;
+    searchController = new AbortController();
+    allCards = []; nextRemotePage = 1; remoteTotal = null;
+    applyFilters();
+    await loadNextCards();
+  }
+  async function loadReferences(controls) {
+    const entries = Object.entries(cycles);
+    const references = { fetch: 'Wooded Foothills', shock: 'Stomping Ground', fast: 'Copperline Gorge', dual: 'Taiga', check: 'Rootbound Crag', pain: 'Karplusan Forest', filter: 'Fire-Lit Thicket', bond: 'Spire Garden', horizon: 'Horizon Canopy', pathway: 'Cragcrown Pathway', triome: 'Ketria Triome', surveil: 'Commercial District', utility: 'Boseiju, Who Endures', creature: 'Raging Ravine' };
+    const today = new Date().toISOString().slice(0, 10);
+    await Promise.allSettled(entries.map(async ([id]) => {
+      const result = await CardData.provider('mtg').search({ query: `!"${references[id]}" game:paper lang:en date<=${today}`, prints: true });
+      const card = result.cards[0];
+      const url = card?.images.art_crop || card?.images.normal;
+      if (!controls.isConnected || !url || !/^https:\/\//i.test(url)) return;
+      const image = document.createElement('img');
+      image.src = url; image.alt = ''; image.loading = 'lazy'; image.decoding = 'async';
+      image.width = 160; image.height = 160;
+      image.onerror = () => image.remove();
+      controls.querySelector(`[data-cycle="${id}"]`).prepend(image);
+    }));
+  }
+
   function init() {
     if (!active) return;
-    const title = document.getElementById('searchTitle');
-    if (title) title.textContent = I18N.t('lands');
-    const controls = document.createElement('form');
-    controls.className = 'lands-controls';
-    controls.innerHTML = `<label><span data-i18n="cycle"></span><select id="landCycle">${Object.entries(cycles).map(([id, data]) => `<option value="${id}" data-i18n="landCycle_${id}">${data.label}</option>`).join('')}</select></label>
-      <label><span data-i18n="filterByColor"></span><select id="landColor"><option value="" data-i18n="all"></option>${['W', 'U', 'B', 'R', 'G', 'WU', 'UB', 'BR', 'RG', 'GW', 'WB', 'UR', 'BG', 'RW', 'GU', 'WUBRG'].map(value => `<option>${value}</option>`).join('')}</select></label>
-      <label><span data-i18n="formats"></span><select id="landFormat"><option value="" data-i18n="all"></option>${['standard', 'pioneer', 'modern', 'legacy', 'vintage', 'pauper', 'commander'].map(value => `<option>${value}</option>`).join('')}</select></label>
-      <label><span data-i18n="searchPlaceholder"></span><input id="landName" type="search"></label>
-      <label><span data-i18n="sort"></span><select id="landSort"><option value="alpha" data-i18n="sortAZ"></option><option value="price-asc" data-i18n="priceLowToHigh"></option><option value="price-desc" data-i18n="priceHighToLow"></option></select></label>`;
-    document.querySelector('.results-section').before(controls);
-    controls.onsubmit = event => event.preventDefault();
-    controls.onchange = async event => {
-      if (event.target.id === 'landSort') { activeSort = event.target.value; applyFilters(); return; }
-      if (event.target.id === 'landName') return;
-      searchController.abort();
-      searchController = new AbortController();
-      cycle = controls.querySelector('#landCycle').value;
-      color = controls.querySelector('#landColor').value;
-      format = controls.querySelector('#landFormat').value;
-      allCards = []; nextRemotePage = 1; remoteTotal = null;
-      while (isLoadingCards) await new Promise(resolve => setTimeout(resolve, 20));
-      applyFilters();
-      await loadNextCards();
+    const controls = document.createElement('section');
+    controls.className = 'lands-controls lands-gallery';
+    controls.innerHTML = `<div class="land-cycle-grid" role="group" data-i18n-aria="cycle" aria-label="${I18N.t('cycle')}">
+      ${Object.entries(cycles).map(([id, data]) => `<button type="button" class="land-cycle-tile" data-cycle="${id}" aria-pressed="${id === cycle}"><span data-i18n="landCycle_${id}">${data.label}</span></button>`).join('')}
+      </div><label class="land-name-search"><span data-i18n="searchPlaceholder"></span><input id="landName" type="search"></label>`;
+    document.getElementById('cardFiltersBar').before(controls);
+    document.getElementById('mainLayout').classList.add('lands-page');
+    controls.querySelectorAll('[data-cycle]').forEach(button => {
+      button.onclick = () => void selectCycle(button.dataset.cycle, controls);
+    });
+    const grid = controls.querySelector('.land-cycle-grid');
+    const rail = document.createElement('div'); rail.className = 'land-cycle-rail';
+    grid.before(rail);
+    const arrow = (direction, key, symbol) => {
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'land-cycle-arrow';
+      button.dataset.i18nAria = key; button.setAttribute('aria-label', I18N.t(key));
+      button.textContent = symbol;
+      button.onclick = () => grid.scrollBy({ left: direction * Math.max(160, grid.clientWidth * 0.7), behavior: 'smooth' });
+      return button;
     };
+    rail.append(arrow(-1, 'previousLandTypes', '\u2039'), grid, arrow(1, 'nextLandTypes', '\u203a'));
+    let drag = null;
+    let suppressClick = false;
+    grid.addEventListener('pointerdown', event => {
+      if (event.pointerType !== 'mouse' || event.button !== 0) return;
+      suppressClick = false;
+      drag = { x: event.clientX, scroll: grid.scrollLeft, moved: false };
+    });
+    grid.addEventListener('pointermove', event => {
+      if (!drag) return;
+      const distance = event.clientX - drag.x;
+      if (!drag.moved && Math.abs(distance) < 6) return;
+      drag.moved = true;
+      suppressClick = true;
+      grid.setPointerCapture(event.pointerId);
+      grid.classList.add('is-dragging');
+      grid.scrollLeft = drag.scroll - distance;
+      event.preventDefault();
+    });
+    const stopDrag = () => { drag = null; grid.classList.remove('is-dragging'); };
+    grid.addEventListener('pointerup', stopDrag);
+    grid.addEventListener('pointercancel', stopDrag);
+    grid.addEventListener('lostpointercapture', stopDrag);
+    grid.addEventListener('pointerleave', () => { if (drag && !drag.moved) stopDrag(); });
+    grid.addEventListener('dragstart', event => event.preventDefault());
+    grid.addEventListener('click', event => {
+      if (suppressClick) { event.preventDefault(); event.stopImmediatePropagation(); suppressClick = false; }
+    }, true);
     controls.querySelector('#landName').oninput = event => { name = event.target.value.trim().toLowerCase(); applyFilters(); };
-    activeSort = 'alpha';
     I18N.updateDOM();
+    void loadReferences(controls);
   }
   return { active, cycles, query, includes, init, matches: card => !active || card.name.toLowerCase().includes(name) };
 })();

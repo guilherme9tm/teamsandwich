@@ -50,6 +50,13 @@ test('deck comparison counts sections and combines reprints', () => {
   const second = { ...first, entries: [{ name: 'A', quantity: 4, section: 'main' }] };
   assert.deepEqual(MetaAnalysis.compare(first, second)[0], { name: 'A', section: 'main', first: 3, second: 4 });
 });
+test('Pokemon comparisons retain set identity for cards sharing a name', () => {
+  const first = { game: 'pokemon', format: 'STANDARD', entries: [{ name: 'Pikachu', set: 'a', number: '1', quantity: 2, section: 'main' }] };
+  const second = { ...first, entries: [{ name: 'Pikachu', set: 'b', number: '2', quantity: 3, section: 'main' }] };
+  const rows = MetaAnalysis.compare(first, second);
+  assert.equal(rows.length, 2);
+  assert.deepEqual(rows.map(row => [row.set, row.number, row.first, row.second]), [['a', '1', 2, 0], ['b', '2', 0, 3]]);
+});
 test('tournament API errors and empty responses do not produce invented results', async () => {
   const empty = TournamentData.createProvider({ fetchImpl: async () => Response.json([]) });
   assert.deepEqual((await empty.list({ game: 'pokemon' })).tournaments, []);

@@ -29,6 +29,7 @@ test('automatic catalog queries are bounded to the first remote page', async () 
   const provider = CardData.createMtgProvider({ request: async request => { requestPath = request; return { data: [card], total_cards: 300, has_more: true }; } });
   const result = await provider.search(); assert.equal(result.cards.length, 1); assert.equal(result.nextPage, 2);
   const params = new URLSearchParams(requestPath.split('?')[1]); assert.equal(params.get('page'), '1'); assert.equal(params.get('q'), 'game:paper');
+  assert.equal(params.get('order'), 'usd'); assert.equal(params.get('dir'), 'desc');
 });
 test('prices retain exact printing, variant, currency, zero and missing values', () => {
   const normalized = CardData.normalizeMtg(card); const values = CardPrices.entries(normalized);

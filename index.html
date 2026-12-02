@@ -75,18 +75,9 @@
         <section class="hero-section" id="heroSection">
           <div class="hero-backdrop"></div>
           <div class="hero-content">
-            <div class="hero-badge">
-              <span>MAGIC: THE GATHERING</span>
-            </div>
             <h1 class="hero-title">
-              <span class="hero-title-team">Team</span>
-              <span class="hero-title-sandwich">Sandwich.</span>
+              <img src="assets/images/team-sandwich-wordmark.svg" alt="Team Sandwich" class="hero-wordmark" width="780" height="230">
             </h1>
-            <p class="hero-subtitle" data-i18n="heroSubtitle">
-              Comparez les prix entre les meilleures boutiques de Magic, explorez les collections et suivez les tournois
-              locaux.
-            </p>
-
             <div class="hero-actions">
               <button class="hero-btn hero-btn-primary" onclick="focusHeaderSearch()">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
@@ -109,7 +100,8 @@
               </button>
             </div>
           </div>
-          <div class="hero-card-stack"><a class="hero-card-back"><span data-i18n="loadingImage">Carregando imagem…</span></a><a class="hero-card-back"><span data-i18n="loadingImage">Carregando imagem…</span></a><a class="hero-card-back"><span data-i18n="loadingImage">Carregando imagem…</span></a></div>
+          <a id="heroCollection" class="hero-collection"></a>
+          <div class="hero-card-stack" aria-live="polite"></div>
         </section>
 
         <section class="popular-sets-section" id="popularSetsSection">

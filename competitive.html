@@ -23,14 +23,16 @@
     </div>
     <section id="tournamentsPanel" role="tabpanel" aria-labelledby="resultsTab">
     <form id="tournamentFilters" class="workspace-controls">
-      <label><span data-i18n="game"></span><select id="tournamentGame"><option value="mtg">Magic: The Gathering</option><option value="pokemon">Pokémon TCG</option></select></label>
       <label><span data-i18n="formats"></span><select id="tournamentFormat"></select></label>
-      <label><span data-i18n="fromDate"></span><input type="date" id="tournamentStart"></label>
-      <label><span data-i18n="toDate"></span><input type="date" id="tournamentEnd"></label>
+      <fieldset class="period-filter"><legend data-i18n="periodLabel">Period</legend><div class="period-options">
+        <button type="button" data-period="5d" data-i18n="period5Days" aria-pressed="false">Last 5 days</button>
+        <button type="button" data-period="2w" data-i18n="period2Weeks" aria-pressed="false">Last 2 weeks</button>
+        <button type="button" data-period="1m" data-i18n="period1Month" aria-pressed="false">Last month</button>
+        <button type="button" data-period="3m" data-i18n="period3Months" aria-pressed="true">Last 3 months</button>
+      </div></fieldset>
       <label><span data-i18n="tournamentSearch"></span><input type="search" id="tournamentSearch"></label>
       <label><span data-i18n="player"></span><input type="search" id="playerSearch"></label>
       <label><span data-i18n="archetype"></span><input type="search" id="archetypeSearch"></label>
-      <button type="submit" class="btn-primary" data-i18n="apply"></button>
     </form>
     <p id="tournamentStatus" role="status" aria-live="polite"></p>
     <button id="tournamentRetry" class="btn-secondary" data-i18n="retry" hidden></button>
@@ -42,22 +44,27 @@
     <section class="workspace-panel" id="analysisPanel" role="tabpanel" aria-labelledby="analysisTab" hidden>
       <h2 data-i18n="analysis"></h2>
       <form id="analysisFilters" class="workspace-controls">
+        <label><span data-i18n="analysisCardName">Card name</span><input id="analysisCardSearch" type="search" autocomplete="off" data-i18n="analysisCardPlaceholder" placeholder="Search for a card"></label>
         <label><span data-i18n="tournament"></span><select id="analysisTournament"><option value="" data-i18n="all"></option></select></label>
         <label><span data-i18n="archetype"></span><select id="analysisArchetype"><option value="" data-i18n="all"></option></select></label>
         <label><span data-i18n="sample"></span><select id="analysisSample"><option value="8" data-i18n="top8">Top 8</option><option value="16" data-i18n="top16">Top 16</option><option value="0" data-i18n="allLists"></option></select></label>
-        <label><span data-i18n="section"></span><select id="analysisSection"><option value="main" data-i18n="mainDeck"></option><option value="sideboard" data-i18n="sideboard"></option><option value="all" data-i18n="all"></option></select></label>
+        <label><span data-i18n="section"></span><select id="analysisSection"><option value="main" data-i18n="mainDeck"></option><option value="sideboard" data-i18n="sideboard"></option><option value="all" data-i18n="all" selected></option></select></label>
         <label><span data-i18n="coreThreshold"></span><input id="coreThreshold" type="number" min="1" max="100" value="70" required></label>
         <label><span data-i18n="flexThreshold"></span><input id="flexThreshold" type="number" min="0" max="99" value="10" required></label>
         <button type="submit" class="btn-primary" data-i18n="analyze"></button>
       </form>
       <p id="analysisStatus" class="sample-note" aria-live="polite"></p>
+      <p class="sample-note" data-i18n="analysisCoverage"></p>
       <button type="button" id="configureAnalysis" class="btn-secondary" data-i18n="prepareSample"></button>
-      <div id="frequencyRanking"></div>
+      <div id="frequencyRanking" aria-live="polite"></div>
     </section>
     <div id="deckToolsPanel" class="deck-tools-grid" role="tabpanel" aria-labelledby="deckToolsTab" hidden>
-    <section class="workspace-panel">
+    <section class="workspace-panel comparison-panel">
       <h2 data-i18n="compareDecks"></h2>
-      <div class="workspace-controls"><label><span data-i18n="firstDeck"></span><select id="compareFirst"></select></label><label><span data-i18n="secondDeck"></span><select id="compareSecond"></select></label><button id="compareButton" data-i18n="compareDecks"></button></div>
+      <div class="workspace-controls"><label><span data-i18n="firstDeck"></span><select id="compareFirst"></select></label><label><span data-i18n="secondDeck"></span><select id="compareSecond"></select></label><button id="compareButton" type="button" data-i18n="compareDecks" disabled></button></div>
+      <p id="comparisonHelp" class="sample-note" data-i18n="comparisonHelp"></p>
+      <button type="button" id="comparisonLoad" class="btn-secondary" data-i18n="loadStandings"></button>
+      <p id="comparisonLoadStatus" class="sample-note" role="status" aria-live="polite"></p>
       <div id="comparison" aria-live="polite"></div>
     </section>
     <section class="workspace-panel">
@@ -74,7 +81,7 @@
     <dialog id="deckDialog" aria-labelledby="deckTitle">
       <div class="workspace-controls"><button type="button" id="closeDeck" data-i18n="close"></button><button type="button" id="copyDeck" data-i18n="copyDeck"></button><button type="button" id="printDeck" data-i18n="printDeck"></button></div>
       <h2 id="deckTitle"></h2><p id="deckMetadata"></p><p id="deckOrigin"></p><p id="deckPrice" aria-live="polite"></p><p id="deckCopyStatus" role="status"></p>
-      <pre id="deckText"></pre><div id="deckImages" class="deck-grid"></div>
+      <pre id="deckText" hidden></pre><button type="button" id="openDeckSearch" class="deck-preview" data-i18n-aria="searchDeckList"><span class="deck-preview-hint" data-i18n="searchDeckList"></span><div id="deckImages" class="deck-grid"></div></button>
     </dialog>
   </main>
   <script src="js/storage.js"></script>

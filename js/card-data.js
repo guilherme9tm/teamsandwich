@@ -185,8 +185,9 @@ const CardData = (() => {
   function createMtgProvider(client = createClient()) {
     const request = client.request;
     async function search({ query, set, page = 1, prints = false, signal } = {}) {
-      const q = set ? `set:${set}` : (query || 'game:paper');
-      const params = new URLSearchParams({ q, page: String(page), unique: prints ? 'prints' : 'cards', order: prints ? 'released' : 'name' });
+      const q = set ? `set:${set}${query ? ` (${query})` : ''}` : (query || 'game:paper');
+      const params = new URLSearchParams({ q, page: String(page), unique: prints ? 'prints' : 'cards', order: prints ? 'released' : 'usd' });
+      params.set('dir', 'desc');
       if (prints) {
         params.set('include_multilingual', 'false');
         params.set('include_variations', 'true');

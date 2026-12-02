@@ -1,6 +1,7 @@
 // Progressive loading is separate from presentation/filtering in card.js.
 const searchParams = new URLSearchParams(window.location.search);
 let nextRemotePage = 1;
+let competitionImport = false;
 let mainEntries = [];
 let sideboardEntries = [];
 let mainOffset = 0;
@@ -53,7 +54,7 @@ function appendCards(cards) {
 }
 
 async function loadImportBatch(entries, offset) {
-  const batch = entries.slice(offset, offset + 30);
+  const batch = entries.slice(offset, offset + (competitionImport && CardData.game === 'mtg' ? 75 : 30));
   const data = await CardData.provider().collection(batch, { signal: searchController.signal });
   return batch.map((entry, index) => ({
     ...(data[index] ? CardData.toView(data[index]) : { _notFound: true, name: entry.name }),
@@ -91,7 +92,7 @@ async function loadNextCards() {
       appendCards(cards);
     } else {
       const result = await CardData.provider().search({ query: typeof Lands !== 'undefined' && Lands.active ? Lands.query() : searchParams.get('name'),
-        set: typeof Lands !== 'undefined' && Lands.active ? null : searchParams.get('set'), category: searchParams.get('category'), page: nextRemotePage, signal: searchController.signal });
+        set: typeof Lands !== 'undefined' && Lands.active ? null : searchParams.get('set'), category: searchParams.get('category'), perPage: Math.min(perPage, 75), page: nextRemotePage, signal: searchController.signal });
       nextRemotePage = result.nextPage;
       remoteTotal = result.total;
       const knownIds = new Set(allCards.map(card => card.id));
@@ -224,6 +225,7 @@ async function initSearch() {
       const stored = AppStorage.session.readJSON('fileCards', null);
       if (!stored) throw new Error('emptyImport');
       const deck = DeckImport.readStored(stored);
+      competitionImport = stored.fromCompetition === true;
       mainEntries = deck.entries.filter(entry => entry.section !== 'sideboard');
       sideboardEntries = deck.entries.filter(entry => entry.section === 'sideboard');
     } catch (error) { loadError = error; renderLoadControls(); return; }
@@ -236,6 +238,10 @@ async function initSearch() {
   if (pokemonSetDirectory) return;
   renderLoadControls();
   await loadNextCards();
+  if (competitionImport) {
+    while (hasMoreMain() && !loadError) await loadNextCards();
+    while (sideboardOffset < sideboardEntries.length && !loadError) await loadSideboard();
+  }
   if (!allCards.length) document.getElementById('resultado').replaceChildren();
 }
 

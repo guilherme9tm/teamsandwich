@@ -51,14 +51,15 @@ const MetaAnalysis = (() => {
       const values = new Map();
       for (const entry of deck.entries || []) {
         const key = `${identity(entry, deck.game)}:${entry.section}`;
-        const previous = values.get(key) || { name: entry.name, section: entry.section, quantity: 0 };
+        const previous = values.get(key) || { name: entry.name, section: entry.section, quantity: 0, set: entry.set || null, number: entry.number || null };
         previous.quantity += entry.quantity; values.set(key, previous);
       }
       return values;
     };
     const left = collect(first); const right = collect(second);
     return [...new Set([...left.keys(), ...right.keys()])].map(key => ({ name: (left.get(key) || right.get(key)).name,
-      section: (left.get(key) || right.get(key)).section, first: left.get(key)?.quantity || 0, second: right.get(key)?.quantity || 0 }));
+      section: (left.get(key) || right.get(key)).section, first: left.get(key)?.quantity || 0, second: right.get(key)?.quantity || 0,
+      ...(first.game === 'pokemon' ? { set: (left.get(key) || right.get(key)).set, number: (left.get(key) || right.get(key)).number } : {}) }));
   }
   return { identity, analyze, compare };
 })();

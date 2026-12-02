@@ -119,6 +119,7 @@ async function enrichVisiblePrices(cards) {
     }
   }
   await Promise.all([worker(), worker()]);
+  if (pending.length && !controller.signal.aborted) applyFilters(false);
 }
 
 async function fetchLocalizedCardData(card, lang, signal) {
@@ -150,14 +151,14 @@ function getCardImageUrl(cardData, lang) {
 let allCards = [];
 let filteredCards = [];
 let currentPage = 1;
-let perPage = 15;
+let perPage = 45;
 
-let activeSort = null; 
+let activeSort = 'price-desc';
 let activeRarityFilters = [];
 let activeColorFilters = [];
 let activeTypeFilters = [];
 
-let currentLayout = ['auto', 'grid-2', 'grid-list'].includes(AppStorage.local.getItem('gridLayout')) ? AppStorage.local.getItem('gridLayout') : 'auto';
+let currentLayout = 'auto';
 
 function changePerPage(value) {
   if (value === 'all') {
@@ -397,7 +398,7 @@ function applyFilters(resetPage = true) {
 
   filteredCards = [...result, ...notFound];
   if (resetPage) currentPage = 1;
-  if (document.getElementById('perPageSelect')?.value === 'all') perPage = filteredCards.length || 15;
+  if (document.getElementById('perPageSelect')?.value === 'all') perPage = filteredCards.length || 45;
   currentPage = Math.min(currentPage, Math.max(1, Math.ceil(filteredCards.length / perPage)));
   renderPage();
   renderPagination();
@@ -427,7 +428,7 @@ function updateFilters() {
 
 function setFilterSort(sortType) {
   if (activeSort === sortType) {
-    activeSort = null;
+    activeSort = 'price-desc';
   } else {
     activeSort = sortType;
   }
@@ -444,7 +445,7 @@ function setFilterSort(sortType) {
 }
 
 function clearAllFilters() {
-  activeSort = null;
+  activeSort = 'price-desc';
   activeRarityFilters = [];
   activeColorFilters = [];
   activeTypeFilters = [];
@@ -461,7 +462,10 @@ function clearAllFilters() {
 }
 
 function updateFilterUI() {
-  const totalActive = activeRarityFilters.length + activeColorFilters.length + activeTypeFilters.length + (activeSort ? 1 : 0);
+  document.querySelectorAll('#filterPrice .filter-option, #filterDrawer .filter-drawer-chip').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.value === activeSort);
+  });
+  const totalActive = activeRarityFilters.length + activeColorFilters.length + activeTypeFilters.length + (activeSort !== 'price-desc' ? 1 : 0);
 
   const clearBtn = document.getElementById('filterClearBtn');
   if (clearBtn) clearBtn.style.display = totalActive > 0 ? 'flex' : 'none';
@@ -470,17 +474,6 @@ function updateFilterUI() {
   if (badge) {
     badge.style.display = totalActive > 0 ? 'inline-flex' : 'none';
     badge.textContent = totalActive;
-  }
-
-  const strip = document.getElementById('activeFiltersStrip');
-  const text = document.getElementById('activeFiltersText');
-  if (strip && text) {
-    if (totalActive > 0) {
-      strip.style.display = 'flex';
-      text.textContent = `${totalActive} ${I18N.t('activeFilters')}`;
-    } else {
-      strip.style.display = 'none';
-    }
   }
 
   document.querySelectorAll('.filter-dropdown').forEach(dd => {
@@ -558,6 +551,9 @@ function updateSearchTitles() {
   const subtitleEl = document.getElementById("searchSubtitle");
   if (!titleEl || !subtitleEl) return;
 
+  // Keep collection/search context, but omit the redundant catalog introduction.
+  document.getElementById('searchInfo').hidden = (typeof Lands !== 'undefined' && Lands.active) || !['name', 'source', 'set', 'view'].some(key => params.has(key))
+    && !(typeof pokemonSetDirectory !== 'undefined' && pokemonSetDirectory);
   const validCards = allCards.filter(c => !c._notFound);
 
   if (typeof pokemonSetDirectory !== 'undefined' && pokemonSetDirectory) {
@@ -588,5 +584,5 @@ window.addEventListener('languageChanged', () => {
   renderLoadControls();
 });
 
-window.addEventListener('pricesChanged', () => { if (allCards.length) renderPage(); });
+window.addEventListener('pricesChanged', () => { if (allCards.length) applyFilters(false); });
 window.addEventListener('storesChanged', () => { if (allCards.length) renderPage(); });

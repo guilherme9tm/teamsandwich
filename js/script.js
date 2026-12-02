@@ -231,40 +231,80 @@ function triggerImportFile() {
 }
 
 let popularSetsData = null;
-async function loadHeroCards() {
-  const slots = [...document.querySelectorAll('.hero-card-back')];
-  const game = CardData.game;
-  const names = game === 'pokemon' ? ['Pikachu', 'Charizard', 'Eevee'] : ['Lightning Bolt', 'Sol Ring', 'Black Lotus'];
-  await Promise.allSettled(slots.map(async (slot, index) => {
-    const fallback = slot.querySelector('span');
-    try {
-      const card = await CardData.provider(game).named(names[index]);
-      const url = card.images.normal || card.images.small;
-      if (!slot.isConnected || !url || !/^https:\/\//i.test(url)) { I18N.bind(fallback, 'imageUnavailable'); return; }
-      const img = document.createElement('img');
-      img.alt = card.name; img.width = 488; img.height = 680; img.decoding = 'async';
-      img.onload = () => slot.classList.add('has-image');
-      img.onerror = () => { img.remove(); slot.classList.remove('has-image'); I18N.bind(fallback, 'imageUnavailable'); };
-      slot.href = gameUrl('card-detail.html', { id: card.id });
-      slot.title = card.name;
-      img.src = url; slot.append(img);
-    } catch { I18N.bind(fallback, 'imageUnavailable'); }
-  }));
+let homeSetsPromise;
+function homeSets() {
+  if (!homeSetsPromise) homeSetsPromise = CardData.provider().sets().catch(error => { homeSetsPromise = null; throw error; });
+  return homeSetsPromise;
 }
+function releasedSets(sets) {
+  const today = new Date().toISOString().slice(0, 10);
+  return sets.filter(set => ['expansion', 'core', 'masters', 'draft_innovation'].includes(set.set_type)
+    && !set.digital && set.card_count > 20 && set.released_at && set.released_at <= today)
+    .sort((a, b) => b.released_at.localeCompare(a.released_at));
+}
+let heroPrices = [];
+function updateHeroPrices() {
+  heroPrices.forEach(({ element, card }) => {
+    element.textContent = CardPrices.format(CardPrices.main(card), I18N.current) || I18N.t('priceUnavailable');
+  });
+}
+async function loadHeroCards() {
+  const grid = document.querySelector('.hero-card-stack');
+  const heading = document.getElementById('heroCollection');
+  heroPrices = [];
+  grid.replaceChildren();
+  const status = document.createElement('span'); I18N.bind(status, 'loading'); grid.append(status);
+  try {
+    let cards, collection;
+    if (CardData.game === 'mtg') {
+      collection = releasedSets(await homeSets())[0];
+      if (!collection) { I18N.bind(status, 'noCollectionsFound'); return; }
+      heading.textContent = collection.name;
+      heading.href = gameUrl('card.html', { set: collection.code });
+      const result = await CardData.provider().search({ set: collection.code, query: 'r:mythic game:paper' });
+      cards = result.cards.slice(0, 5);
+      if (!cards.length) cards = (await CardData.provider().search({ set: collection.code, query: 'game:paper' })).cards.slice(0, 5);
+    } else {
+      cards = await Promise.all(['Pikachu', 'Charizard', 'Eevee', 'Mewtwo', 'Blastoise'].map(name => CardData.provider().named(name)));
+      heading.hidden = true;
+    }
+    if (!cards.length) { I18N.bind(status, 'emptyResults'); return; }
+    grid.replaceChildren();
+    cards.forEach(card => {
+      const item = document.createElement('a'); item.className = 'hero-card-item';
+      item.href = collection ? gameUrl('card.html', { set: collection.code }) : gameUrl('card-detail.html', { id: card.id });
+      item.title = card.name;
+      const frame = document.createElement('div'); frame.className = 'hero-card-back';
+      const fallback = document.createElement('span'); I18N.bind(fallback, 'loadingImage'); frame.append(fallback);
+      const url = card.images.normal || card.images.small;
+      if (url && /^https:\/\//i.test(url)) {
+        const img = document.createElement('img'); img.alt = card.name; img.width = 488; img.height = 680; img.decoding = 'async';
+        img.onload = () => frame.classList.add('has-image');
+        img.onerror = () => { img.remove(); frame.classList.remove('has-image'); I18N.bind(fallback, 'imageUnavailable'); };
+        img.src = url; frame.append(img);
+      } else I18N.bind(fallback, 'imageUnavailable');
+      const name = document.createElement('span'); name.className = 'hero-card-name'; name.textContent = card.name;
+      const price = document.createElement('strong'); price.className = 'hero-card-price';
+      heroPrices.push({ element: price, card });
+      item.append(frame, name, price); grid.append(item);
+    });
+    updateHeroPrices();
+  } catch (error) {
+    I18N.bind(status, error.code || 'sourceUnavailable'); grid.replaceChildren(status);
+    const retry = document.createElement('button'); retry.className = 'btn-secondary'; I18N.bind(retry, 'retry'); retry.onclick = loadHeroCards; grid.append(retry);
+  }
+}
+window.addEventListener('pricesChanged', updateHeroPrices);
+window.addEventListener('languageChanged', updateHeroPrices);
 async function loadPopularSets() {
   const grid = document.getElementById("popularSetsGrid");
   if (!grid) return;
   grid.replaceChildren();
   const status = document.createElement('p'); I18N.bind(status, 'loading'); grid.append(status);
   try {
-    const sets = popularSetsData || await CardData.provider().sets();
+    const sets = popularSetsData || await homeSets();
     popularSetsData = sets;
-    const relevantTypes = ['expansion', 'core', 'masters', 'draft_innovation'];
-    
-    const latestSets = sets
-      .filter(s => relevantTypes.includes(s.set_type) && !s.digital && s.card_count > 20)
-      .sort((a, b) => new Date(b.released_at) - new Date(a.released_at))
-      .slice(0, 8);
+    const latestSets = CardData.game === 'mtg' ? releasedSets(sets).slice(0, 8) : sets.slice(0, 8);
 
     if (latestSets.length > 0) {
       grid.replaceChildren();

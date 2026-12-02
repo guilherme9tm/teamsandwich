@@ -12,7 +12,7 @@ async function waitFor(predicate, message) {
   const deadline = Date.now() + 6000;
   while (!predicate()) { if (Date.now() > deadline) throw new Error(`Timed out: ${message}`); await new Promise(resolve => setTimeout(resolve, 20)); }
 }
-function page(file, query = '', { failure = false, pokemonFailure = false, disablePokemon = false, searchPages = null, rateFailure = false, lang = null, local = {} } = {}) {
+function page(file, query = '', { failure = false, pokemonFailure = false, disablePokemon = false, searchPages = null, rateFailure = false, lang = null, local = {}, standingsData = standings } = {}) {
   const html = fs.readFileSync(file, 'utf8');
   const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(match => match[1]);
   const errors = []; const requests = [];
@@ -28,7 +28,7 @@ function page(file, query = '', { failure = false, pokemonFailure = false, disab
         requests.push(String(url));
         if (url.includes('bankofcanada.ca')) return rateFailure ? new Response('', { status: 503 })
           : Response.json({ observations: [{ d: new Date().toISOString().slice(0, 10), FXUSDCAD: { v: '1.40' }, FXEURCAD: { v: '1.50' } }] });
-        if (url.includes('play.limitlesstcg.com')) return Response.json(url.includes('/standings') ? standings : [tournament]);
+        if (url.includes('play.limitlesstcg.com')) return Response.json(url.includes('/standings') ? standingsData : [tournament]);
         if (url.startsWith('/api/')) return Response.json({ error: 'topdeckConfiguration' }, { status: 503 });
         if (url.includes('api.tcgdex.net')) {
           if (pokemonFailure) return new Response('', { status: 503 });
@@ -39,13 +39,16 @@ function page(file, query = '', { failure = false, pokemonFailure = false, disab
           if (url.includes('/cards?')) return Response.json([{ id: 'sv06-001', name: 'Tangela', localId: '001', image: 'https://assets.tcgdex.net/en/sv/sv06/001' }]);
           return Response.json({ id: 'sv06-001', name: 'Tangela', localId: '001', image: 'https://assets.tcgdex.net/en/sv/sv06/001', rarity: 'Rare Holo', category: 'Pokemon', set: { id: 'sv06', name: 'Twilight Masquerade' }, legal: { standard: true }, variants_detailed: [{ type: 'normal', variantId: 'verified', thirdParty: { tcgplayer: 1 }, pricing: { tcgplayer: { unit: 'USD', normal: { productId: 1, marketPrice: 1.25 } } } }] });
         }
-        if (url.includes('/sets')) return Response.json({ object: 'list', data: [{ code: 'one', name: 'First set', icon_svg_uri: 'https://example.com/set.svg', set_type: 'expansion', card_count: 100, released_at: '2026-11-01' }] });
+        if (url.includes('/sets')) return Response.json({ object: 'list', data: [{ code: 'one', name: 'First set', icon_svg_uri: 'https://example.com/set.svg', set_type: 'expansion', card_count: 100, released_at: '2026-11-01' }, { code: 'future', name: 'Future set', set_type: 'expansion', card_count: 200, released_at: '2999-01-01' }] });
         if (url.includes('/cards/search?')) {
+          if (file === 'index.html') return Response.json({ object: 'list', data: Array.from({ length: 5 }, (_, index) => ({ ...baseCard, id: `mythic-${index}`, rarity: 'mythic', prices: { usd: String(100 - index * 10) } })), has_more: false, total_cards: 5 });
           if (rejectSearch) return new Response('', { status: 503 });
           if (searchPages) return Response.json(searchPages[Number(new URL(url).searchParams.get('page')) - 1]);
           return Response.json({ object: 'list', data: [baseCard, otherCard], has_more: false, total_cards: 2 });
         }
-        if (url.includes('/cards/collection')) return Response.json({ object: 'list', data: [baseCard] });
+        if (url.includes('/cards/collection')) return Response.json({ object: 'list', data: query.includes('view=lands')
+          ? Object.values(require('../js/lands.js').cycles).map((cycle, index) => ({ ...baseCard, id: `land-reference-${index}`, name: cycle.cards[0], image_uris: { art_crop: 'https://example.com/land-art.jpg' } }))
+          : [baseCard] });
         return Response.json(url.includes('second-print') ? otherCard : baseCard);
       };
       window.HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
@@ -64,16 +67,24 @@ test('home showcases provider card images and printing links for each game witho
     const { dom, requests, errors } = page('index.html', `?game=${game}`);
     try {
       const document = dom.window.document;
-      await waitFor(() => document.querySelectorAll('.hero-card-back img').length === 3, `${game} hero images`);
+      await waitFor(() => document.querySelectorAll('.hero-card-back img').length === 5, `${game} hero images`);
       const slots = [...document.querySelectorAll('.hero-card-back')];
       for (const slot of slots) {
         const img = slot.querySelector('img');
         assert.ok(img.alt);
         assert.match(img.src, game === 'pokemon' ? /^https:\/\/assets.tcgdex.net\// : /^https:\/\/example.com\//);
-        assert.equal(new URL(slot.href).searchParams.get('game'), game);
-        assert.ok(new URL(slot.href).searchParams.get('id'));
+        assert.equal(new URL(slot.closest('a').href).searchParams.get('game'), game);
+        assert.ok(new URL(slot.closest('a').href).searchParams.get(game === 'mtg' ? 'set' : 'id'));
         img.dispatchEvent(new dom.window.Event('load'));
         assert.ok(slot.classList.contains('has-image'));
+      }
+      assert.equal(document.querySelectorAll('.hero-card-price').length, 5);
+      if (game === 'mtg') {
+        assert.equal(document.getElementById('heroCollection').textContent, 'First set');
+        const params = new URL(requests.find(url => url.includes('/cards/search?'))).searchParams;
+        assert.match(params.get('q'), /set:one.*r:mythic/);
+        assert.equal(params.get('order'), 'usd'); assert.equal(params.get('dir'), 'desc');
+        assert.ok(!document.querySelector('#popularSetsGrid').textContent.includes('Future set'));
       }
       const namedCalls = requests.filter(url => url.includes('/cards/named')).length;
       const selector = document.querySelector('.lang-selector-select');
@@ -132,16 +143,46 @@ test('catalog loads automatically, preserves imports/actions and applies exclusi
     assert.deepEqual(errors, []);
   } finally { dom.window.close(); }
 });
-test('pagination fetches more cards on demand without a load-more button', async () => {
-  const firstBatch = Array.from({ length: 15 }, (_, index) => ({ ...baseCard, id: `print-${index}`, name: `Card ${index}` }));
-  const secondBatch = Array.from({ length: 5 }, (_, index) => ({ ...baseCard, id: `next-${index}`, name: `Next ${index}` }));
+test('catalog defaults to 45 cards and descending prices, including after clearing filters', async () => {
+  const cards = [
+    { ...baseCard, id: 'cheap', prices: { usd: '1.00' } },
+    { ...baseCard, id: 'unknown', prices: { usd: null } },
+    { ...baseCard, id: 'expensive', prices: { usd: '90.00' } },
+    { ...baseCard, id: 'middle', prices: { usd: '12.00' } }
+  ];
   const { dom, requests, errors } = page('card.html', '', { searchPages: [
-    { object: 'list', data: firstBatch, has_more: true, total_cards: 20 },
-    { object: 'list', data: secondBatch, has_more: false, total_cards: 20 }
+    { object: 'list', data: cards, has_more: false, total_cards: cards.length }
   ] });
   try {
     const document = dom.window.document;
-    await waitFor(() => document.querySelectorAll('#resultado .card-img-link').length === 15, 'first page');
+    await waitFor(() => document.querySelectorAll('#resultado .card').length === 4, 'priced catalog');
+    const order = () => [...document.querySelectorAll('#resultado .card')].map(card => card.dataset.printingId);
+    assert.equal(document.getElementById('perPageSelect').value, '45');
+    assert.equal(document.getElementById('searchInfo').hidden, true);
+    assert.deepEqual(order(), ['expensive', 'middle', 'cheap', 'unknown']);
+    const query = new URL(requests.find(url => url.includes('/cards/search?'))).searchParams;
+    assert.equal(query.get('order'), 'usd'); assert.equal(query.get('dir'), 'desc');
+    dom.window.setFilterSort('price-asc');
+    assert.deepEqual(order(), ['cheap', 'middle', 'expensive', 'unknown']);
+    dom.window.clearAllFilters();
+    assert.deepEqual(order(), ['expensive', 'middle', 'cheap', 'unknown']);
+    assert.equal(document.getElementById('filterClearBtn').style.display, 'none');
+    dom.window.setFilterSort('price-desc');
+    assert.deepEqual(order(), ['expensive', 'middle', 'cheap', 'unknown']);
+    assert.deepEqual(errors, []);
+  } finally { dom.window.close(); }
+});
+
+test('pagination fetches more cards on demand without a load-more button', async () => {
+  const firstBatch = Array.from({ length: 45 }, (_, index) => ({ ...baseCard, id: `print-${index}`, name: `Card ${index}` }));
+  const secondBatch = Array.from({ length: 5 }, (_, index) => ({ ...baseCard, id: `next-${index}`, name: `Next ${index}` }));
+  const { dom, requests, errors } = page('card.html', '', { searchPages: [
+    { object: 'list', data: firstBatch, has_more: true, total_cards: 50 },
+    { object: 'list', data: secondBatch, has_more: false, total_cards: 50 }
+  ] });
+  try {
+    const document = dom.window.document;
+    await waitFor(() => document.querySelectorAll('#resultado .card-img-link').length === 45, 'first page');
     assert.equal(document.querySelector('#searchLoadControls button'), null);
     assert.equal(requests.filter(url => url.includes('/cards/search?')).length, 1);
     const next = document.querySelector('#pageNav .arrow-btn:last-of-type');
@@ -320,8 +361,22 @@ test('Lands uses the common catalog and sends explicit cycle membership to Scryf
   const { dom, requests, errors } = page('card.html', '?view=lands');
   try {
     await waitFor(() => dom.window.document.querySelector('.card-img-link'), 'land results');
-    const url = new URL(requests.find(url => url.includes('/cards/search?'))); assert.match(url.searchParams.get('q'), /!"Arid Mesa"/);
-    assert.equal(dom.window.document.querySelectorAll('#landCycle option').length, 14); assert.deepEqual(errors, []);
+    const url = new URL(requests.find(url => url.includes('/cards/search?') && new URL(url).searchParams.get('q').includes('t:land'))); assert.match(url.searchParams.get('q'), /!"Arid Mesa"/);
+    assert.equal(dom.window.document.querySelectorAll('.land-cycle-tile').length, 14);
+    await waitFor(() => dom.window.document.querySelectorAll('.land-cycle-tile img').length === 14, 'land reference images');
+    assert.equal(dom.window.document.getElementById('searchInfo').hidden, true);
+    assert.equal(dom.window.document.getElementById('landSort'), null);
+    const reference = requests.find(url => url.includes('/cards/search?') && new URL(url).searchParams.get('q').startsWith('!"Wooded Foothills"'));
+    assert.ok(reference);
+    assert.equal(new URL(reference).searchParams.get('order'), 'released');
+    assert.equal(new URL(reference).searchParams.get('dir'), 'desc');
+    const shock = dom.window.document.querySelector('[data-cycle="shock"]');
+    shock.click();
+    await waitFor(() => requests.some(url => url.includes('/cards/search?') && new URL(url).searchParams.get('q').includes('Hallowed Fountain')), 'shock selection');
+    await waitFor(() => dom.window.document.getElementById('resultado').getAttribute('aria-busy') === 'false', 'shock results loaded');
+    assert.equal(shock.getAttribute('aria-pressed'), 'true');
+    assert.equal(dom.window.document.querySelector('[data-cycle="fetch"]').getAttribute('aria-pressed'), 'false');
+    assert.deepEqual(errors, []);
   } finally { dom.window.close(); }
 });
 test('Pokémon details preserve source rarity and distinguish same-name cards from functional reprints', async () => {
@@ -350,11 +405,158 @@ test('competitive page loads real-provider schemas, filters standings, analyzes 
     assert.equal(document.getElementById('deckDialog').open, true);
     document.getElementById('copyDeck').click(); await waitFor(() => dom.window.copiedText, 'clipboard'); assert.match(dom.window.copiedText, /4 Tangela \(twm\) 1/);
     await waitFor(() => document.querySelector('#deckImages figure'), 'imported deck images');
-    assert.match(document.getElementById('deckPrice').textContent, /CAD.*7\.00/);
+    await waitFor(() => /CAD.*7\.00/.test(document.getElementById('deckPrice').textContent), 'deck price');
     document.getElementById('closeDeck').click();
     assert.match(document.getElementById('deckOrigin').textContent, /User import/); assert.deepEqual(errors, []);
   } finally { dom.window.close(); }
 });
+test('two pasted decklists become available for comparison without tournament results', async () => {
+  const { dom, errors } = page('competitive.html');
+  try {
+    const document = dom.window.document;
+    await waitFor(() => document.getElementById('tournamentStatus').textContent.includes('TOPDECK_API_KEY'), 'unconfigured source');
+    const form = document.getElementById('pasteDeckForm');
+    assert.equal(document.getElementById('compareButton').disabled, true);
+    document.getElementById('importDeckName').value = 'First local deck';
+    document.getElementById('pasteDeck').value = 'Deck\n4 Lightning Bolt\n2 Counterspell';
+    form.dispatchEvent(new dom.window.Event('submit', { cancelable: true }));
+    document.getElementById('closeDeck').click();
+    document.getElementById('importDeckName').value = 'Second local deck';
+    document.getElementById('pasteDeck').value = 'Deck\n2 Lightning Bolt\n1 Sol Ring';
+    form.dispatchEvent(new dom.window.Event('submit', { cancelable: true }));
+    document.getElementById('closeDeck').click();
+    assert.equal(document.getElementById('compareButton').disabled, false);
+    assert.equal(document.getElementById('compareFirst').selectedOptions[0].textContent, 'First local deck');
+    assert.equal(document.getElementById('compareSecond').selectedOptions[0].textContent, 'Second local deck');
+    document.getElementById('compareButton').click();
+    const rows = [...document.querySelectorAll('.comparison-table tbody tr')];
+    const bolt = rows.find(row => row.textContent.includes('Lightning Bolt'));
+    assert.deepEqual([...bolt.querySelectorAll('td')].map(cell => cell.textContent), ['4', '2']);
+    assert.deepEqual([...document.querySelectorAll('.comparison-summary strong')].map(node => node.textContent), ['1', '1', '1']);
+    document.getElementById('comparisonLoad').click();
+    assert.match(document.getElementById('comparisonLoadStatus').textContent, /TOPDECK_API_KEY/);
+    assert.deepEqual(errors, []);
+  } finally { dom.window.dispatchEvent(new dom.window.Event('pagehide')); dom.window.close(); }
+});
+
+test('deck comparison visually separates shared and exclusive cards with counts and sections', async () => {
+  const players = [
+    { ...standings[0], player: 'one', name: 'Player One', decklist: { pokemon: [{ name: 'Tangela', count: 4, set: 'TWM', number: '1' }, { name: 'Oddish', count: 2, set: 'TWM', number: '2' }] } },
+    { ...standings[0], player: 'two', name: 'Player Two', placing: 2, decklist: { pokemon: [{ name: 'Tangela', count: 2, set: 'TWM', number: '1' }, { name: 'Pikachu', count: 3, set: 'TWM', number: '3' }] } }
+  ];
+  const { dom, errors } = page('competitive.html', '?game=pokemon', { standingsData: players });
+  try {
+    const document = dom.window.document;
+    await waitFor(() => document.querySelector('.tournament-card button'), 'tournament');
+    document.querySelector('.tournament-card button').click();
+    await waitFor(() => document.getElementById('compareSecond').options.length === 2, 'decks for comparison');
+    document.getElementById('compareButton').click();
+    const summary = [...document.querySelectorAll('.comparison-summary strong')].map(node => node.textContent);
+    assert.deepEqual(summary, ['1', '1', '1']);
+    const rows = [...document.querySelectorAll('.comparison-table tbody tr')];
+    const tangela = rows.find(row => row.textContent.includes('Tangela'));
+    assert.deepEqual([...tangela.querySelectorAll('td')].map(cell => cell.textContent), ['4', '2']);
+    assert.ok(tangela.querySelector('.is-higher'));
+    assert.equal(rows.length, 3);
+    await waitFor(() => document.querySelector('.comparison-art img'), 'comparison image');
+    assert.deepEqual(errors, []);
+  } finally { dom.window.dispatchEvent(new dom.window.Event('pagehide')); dom.window.close(); }
+});
+
+test('deck comparison shows four large rows at a time and navigates without losing counts', async () => {
+  const names = ['Alpha', 'Beta', 'Delta', 'Epsilon', 'Gamma', 'Zeta'];
+  const players = [
+    { ...standings[0], player: 'one', name: 'Player One', decklist: { pokemon: names.map((name, index) => ({ name, count: index + 1, set: 'TWM', number: String(index + 1) })) } },
+    { ...standings[0], player: 'two', name: 'Player Two', placing: 2, decklist: { pokemon: [{ name: 'Alpha', count: 2, set: 'TWM', number: '1' }] } }
+  ];
+  const { dom, errors } = page('competitive.html', '?game=pokemon', { standingsData: players });
+  try {
+    const document = dom.window.document;
+    await waitFor(() => document.querySelector('.tournament-card button'), 'tournament');
+    document.querySelector('.tournament-card button').click();
+    await waitFor(() => document.getElementById('compareSecond').options.length === 2, 'decks');
+    document.getElementById('compareButton').click();
+    const visibleRows = () => [...document.querySelectorAll('.comparison-table tbody tr')].filter(row => !row.hidden);
+    const nav = document.querySelector('.comparison-pagination');
+    const [previous, next] = nav.querySelectorAll('button');
+    assert.equal(visibleRows().length, 4);
+    assert.equal(previous.disabled, true);
+    assert.match(nav.textContent, /1.*4 \/ 6/);
+    next.click();
+    assert.equal(visibleRows().length, 2);
+    assert.match(nav.textContent, /5.*6 \/ 6/);
+    assert.equal(next.disabled, true);
+    assert.ok(visibleRows().some(row => row.textContent.includes('Zeta')));
+    previous.click();
+    assert.equal(visibleRows().length, 4);
+    assert.ok(visibleRows().some(row => row.textContent.includes('Alpha')));
+    assert.deepEqual(errors, []);
+  } finally { dom.window.dispatchEvent(new dom.window.Event('pagehide')); dom.window.close(); }
+});
+
+test('card frequency search loads available standings and reports decks and copies', async () => {
+  const { dom, requests, errors } = page('competitive.html', '?game=pokemon');
+  try {
+    const document = dom.window.document;
+    await waitFor(() => document.querySelector('.tournament-card'), 'tournament');
+    assert.equal(requests.filter(url => url.includes('/standings')).length, 0);
+    const input = document.getElementById('analysisCardSearch');
+    input.value = 'tAnGeLa';
+    document.getElementById('analysisFilters').dispatchEvent(new dom.window.Event('submit', { cancelable: true }));
+    await waitFor(() => /4 total copies/.test(document.getElementById('frequencyRanking').textContent), 'card statistics');
+    const text = document.getElementById('frequencyRanking').textContent;
+    assert.match(text, /Tangela/); assert.match(text, /1\/1 decks/); assert.match(text, /100\.0%/);
+    assert.equal(requests.filter(url => url.includes('/standings')).length, 1);
+    input.value = 'Nonexistent card';
+    document.getElementById('analysisFilters').dispatchEvent(new dom.window.Event('submit', { cancelable: true }));
+    await waitFor(() => /No matching cards/.test(document.getElementById('frequencyRanking').textContent), 'no match');
+    assert.deepEqual(errors, []);
+  } finally { dom.window.close(); }
+});
+
+test('competitive defaults to Modern and requests the selected date period', async () => {
+  const { dom, requests, errors } = page('competitive.html');
+  try {
+    const document = dom.window.document;
+    await waitFor(() => requests.some(url => url.startsWith('/api/topdeck/tournaments?')), 'initial request');
+    assert.equal(document.getElementById('tournamentFormat').value, 'Modern');
+    assert.equal(document.getElementById('tournamentGame'), null);
+    assert.equal(document.querySelectorAll('[data-period]').length, 4);
+    assert.equal(document.querySelector('input[type=date]'), null);
+    const button = document.querySelector('[data-period="5d"]'); button.click();
+    await waitFor(() => requests.filter(url => url.startsWith('/api/topdeck/tournaments?')).length === 2, 'period request');
+    const params = new URL(requests.filter(url => url.startsWith('/api/topdeck/tournaments?')).at(-1), 'http://localhost').searchParams;
+    assert.equal(params.get('format'), 'Modern');
+    assert.equal((Date.parse(params.get('end')) - Date.parse(params.get('start'))) / 86400000, 4);
+    assert.equal(button.getAttribute('aria-pressed'), 'true');
+    assert.deepEqual(errors, []);
+  } finally { dom.window.close(); }
+});
+
+test('a published deck opens a clickable visual list and transfers its exact cards', async () => {
+  const { dom, errors } = page('competitive.html', '?game=pokemon');
+  try {
+    const document = dom.window.document;
+    await waitFor(() => document.querySelector('.tournament-card button'), 'tournament');
+    document.querySelector('.tournament-card button').click();
+    await waitFor(() => document.querySelector('.standings-row button'), 'decklist');
+    document.querySelector('.standings-row button').click();
+    assert.equal(document.getElementById('deckDialog').open, true);
+    assert.match(document.getElementById('deckImages').textContent, /Tangela/);
+    assert.equal(document.getElementById('deckText').hidden, true);
+    assert.equal(document.getElementById('deckPrice').hidden, true);
+    await waitFor(() => document.querySelector('#deckImages img'), 'deck artwork');
+    document.getElementById('openDeckSearch').click();
+    const stored = JSON.parse(dom.window.sessionStorage.getItem('fileCards'));
+    assert.equal(stored.fromCompetition, true);
+    assert.equal(stored.entries[0].name, 'Tangela');
+    assert.equal(stored.entries[0].quantity, 4);
+    assert.equal(stored.entries[0].set, 'TWM');
+    assert.equal(stored.entries[0].number, '1');
+    assert.ok(errors.every(error => /navigation/i.test(error.message)));
+  } finally { dom.window.close(); }
+});
+
 test('Magic tournaments report the missing credential with no fictitious cards', async () => {
   const { dom, errors } = page('competitive.html');
   try {
@@ -385,7 +587,7 @@ test('every catalog page restores the chosen language and updates content and bo
         }
         const locale = dom.window.eval('I18N');
         assert.equal(document.title, locale.t(document.querySelector('title').dataset.i18n));
-        if (file === 'index.html') assert.equal(document.querySelector('.hero-subtitle').textContent, locale.t('heroSubtitle'));
+        if (file === 'index.html') assert.equal(document.querySelector('.hero-subtitle'), null);
         if (file === 'card-detail.html') assert.equal(document.querySelector('.detail-loading-state h3').textContent, locale.t('noCardSpecifiedTitle'));
       }
       assert.deepEqual(errors, [], file);
@@ -410,7 +612,7 @@ test('language changes translate loaded errors, land cycles and competitive deck
     }
     assert.match(catalog.dom.window.document.querySelector('.load-error').textContent, /indisponível/);
     assert.equal(catalog.dom.window.document.querySelector('#searchLoadControls button').textContent, 'Tentar novamente');
-    assert.equal(lands.dom.window.document.querySelector('#landCycle option[value="fast"]').textContent, 'Terrenos rápidos');
+    assert.equal(lands.dom.window.document.querySelector('[data-cycle="fast"] span').textContent, 'Terrenos rápidos');
     assert.equal(lands.dom.window.document.title, 'Terrenos — Team Sandwich');
     assert.match(document.getElementById('deckPrice').textContent, /cópias com preço/);
     assert.match(document.querySelector('#deckImages figcaption').textContent, /Deck principal/);

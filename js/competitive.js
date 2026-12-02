@@ -8,13 +8,28 @@ const Competitive = (() => {
   let controller = new AbortController();
   let generation = 0;
   let currentDeck = null;
+  const importedDecks = [];
+  let importedDeckCounter = 0;
   let deckPriceState = null;
   let deckController = null;
+  let comparisonController = null;
   let focusBeforeDeck = null;
   const formats = { mtg: ['Standard', 'Pioneer', 'Modern', 'Legacy', 'EDH', 'Pauper', 'Vintage', 'Premodern'], pokemon: ['STANDARD', 'EXPANDED', 'GLC', 'CUSTOM'] };
+  let period = '3m';
   function filters() {
-    return { game: CardData.game, format: byId('tournamentFormat').value,
-      start: byId('tournamentStart').value, end: byId('tournamentEnd').value };
+    const end = new Date();
+    const start = new Date(end.getFullYear(), end.getMonth(), end.getDate());
+    if (period === '5d') start.setDate(start.getDate() - 4);
+    else if (period === '2w') start.setDate(start.getDate() - 13);
+    else {
+      const months = period === '1m' ? 1 : 3;
+      const day = start.getDate();
+      start.setDate(1);
+      start.setMonth(start.getMonth() - months);
+      start.setDate(Math.min(day, new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate()));
+    }
+    const localDate = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    return { game: CardData.game, format: byId('tournamentFormat').value, start: localDate(start), end: localDate(end) };
   }
   function button(text, action) {
     const element = document.createElement('button'); element.type = 'button'; element.className = 'btn-secondary'; element.textContent = text; element.onclick = action; return element;
@@ -65,8 +80,10 @@ const Competitive = (() => {
         results.set(tournament.id, standings);
       }
       render();
+      return true;
     } catch (error) {
       if (version === generation && error.name !== 'AbortError') I18N.bind(byId('tournamentStatus'), error.message || 'sourceUnavailable');
+      return false;
     } finally { if (actionButton) actionButton.disabled = false; }
   }
   function render() {
@@ -107,6 +124,7 @@ const Competitive = (() => {
     updateAnalysisOptions(); analyze();
   }
   function availableDecks() { return [...results.values()].flat().filter(deck => deck.entries?.length); }
+  function comparisonDecks() { return [...availableDecks(), ...importedDecks]; }
   function setOptions(select, options, all = false) {
     const previous = select.value; select.replaceChildren();
     if (all) select.add(new Option(I18N.t('all'), ''));
@@ -117,7 +135,11 @@ const Competitive = (() => {
     const decks = availableDecks();
     setOptions(byId('analysisTournament'), tournaments.filter(tournament => results.has(tournament.id)).map(tournament => [tournament.id, tournament.name]), true);
     setOptions(byId('analysisArchetype'), [...new Set(decks.map(deck => deck.archetype).filter(Boolean))].sort().map(name => [name, name]), true);
-    for (const id of ['compareFirst', 'compareSecond']) setOptions(byId(id), decks.map(deck => [deck.id, `${deck.player} · ${deck.tournament} · ${deck.archetype || '—'}`]));
+    const oldSecond = byId('compareSecond').value;
+    const selectableDecks = comparisonDecks();
+    for (const id of ['compareFirst', 'compareSecond']) setOptions(byId(id), selectableDecks.map(deck => [deck.id, deck.provenance === 'local' ? deck.archetype : [deck.player, deck.tournament, deck.archetype].filter(Boolean).join(' - ')]));
+    if (!oldSecond && selectableDecks.length > 1) byId('compareSecond').value = selectableDecks[1].id;
+    byId('compareButton').disabled = selectableDecks.length < 2;
   }
   function analyze() {
     const format = filters().format;
@@ -132,11 +154,16 @@ const Competitive = (() => {
       const analysis = MetaAnalysis.analyze(decks, { game: CardData.game, format, core: Number(byId('coreThreshold').value), flex: Number(byId('flexThreshold').value), section: byId('analysisSection').value });
       byId('analysisStatus').textContent = `${analysis.sample} ${I18N.t('decksAnalyzed')} · ${format} · ${filters().start || '—'} — ${filters().end || '—'} · ${analysis.sources.join(', ')} · ${I18N.t('sampleLimitNotice')}`;
       if (CardData.game === 'pokemon') byId('analysisStatus').textContent += ` ${I18N.t('pokemonIdentityNotice')}`;
-      for (const [index, stat] of analysis.cards.entries()) {
+      const query = byId('analysisCardSearch').value.normalize('NFKC').trim().toLocaleLowerCase();
+      const matchingCards = query ? analysis.cards.filter(stat => stat.name.normalize('NFKC').toLocaleLowerCase().includes(query)) : analysis.cards;
+      if (!analysis.sample || (query && !matchingCards.length)) {
+        const message = document.createElement('p'); message.textContent = I18N.t(!analysis.sample ? 'analysisNoDecks' : 'analysisNoMatch'); target.append(message);
+      }
+      for (const [index, stat] of matchingCards.entries()) {
         const row = document.createElement('div'); row.className = 'frequency-row';
         const label = document.createElement('span'); label.textContent = `${index + 1}. ${stat.name}${CardData.game === 'pokemon' && stat.set ? ` (${stat.set} ${stat.number})` : ''} · ${I18N.t(stat.category)}`;
         const values = document.createElement('div');
-        const frequency = document.createElement('p'); frequency.textContent = `${stat.frequency.toFixed(1)}% · ${stat.decks}/${analysis.sample} ${I18N.t('decks')} · ${stat.averageCopies.toFixed(2)} ${I18N.t('averageCopies')}`;
+        const frequency = document.createElement('p'); frequency.textContent = `${stat.frequency.toFixed(1)}% · ${stat.decks}/${analysis.sample} ${I18N.t('decks')} \u00b7 ${stat.copies} ${I18N.t('analysisCopiesTotal')} · ${stat.averageCopies.toFixed(2)} ${I18N.t('averageCopies')}`;
         const bar = document.createElement('progress'); bar.max = 100; bar.value = stat.frequency; bar.setAttribute('aria-label', `${stat.name}: ${stat.frequency.toFixed(1)}%`);
         values.append(frequency, bar);
         const distribution = document.createElement('small'); distribution.textContent = Object.entries(stat.archetypes).map(([name, count]) => `${name}: ${count}`).join(' · '); values.append(distribution);
@@ -175,41 +202,136 @@ const Competitive = (() => {
     deckPriceState = null;
     deckController?.abort(); deckController = new AbortController(); const signal = deckController.signal;
     focusBeforeDeck = document.activeElement;
+    ['deckMetadata', 'deckOrigin', 'deckPrice', 'copyDeck', 'printDeck'].forEach(id => { byId(id).hidden = deck.provenance !== 'local'; });
     renderDeck(); byId('deckImages').replaceChildren(); I18N.bind(byId('deckPrice'), 'loading'); byId('deckCopyStatus').textContent = ''; delete byId('deckCopyStatus').dataset.i18n;
+    const images = byId('deckImages');
+    const figures = deck.entries.map(entry => {
+      const figure = document.createElement('figure');
+      const placeholder = document.createElement('div'); placeholder.className = 'deck-image-placeholder'; placeholder.textContent = entry.name;
+      const caption = document.createElement('figcaption');
+      Object.assign(caption.dataset, { quantity: entry.quantity, name: entry.name, section: entry.section });
+      caption.textContent = `${entry.quantity} \u00d7 ${entry.name} \u00b7 ${I18N.t(entry.section === 'sideboard' ? 'sideboard' : 'mainDeck')}`;
+      figure.append(placeholder, caption); images.append(figure); return figure;
+    });
     if (!byId('deckDialog').open) byId('deckDialog').showModal();
     let subtotal = 0; let priced = 0; let total = 0;
     try {
-      await CardPrices.ready;
       if (signal.aborted) return;
       const cardProvider = CardData.provider(deck.game);
-      for (let offset = 0; offset < deck.entries.length; offset += 30) {
-        const entries = deck.entries.slice(offset, offset + 30);
+      const batchSize = deck.game === 'mtg' ? 75 : 30;
+      for (let offset = 0; offset < deck.entries.length; offset += batchSize) {
+        const entries = deck.entries.slice(offset, offset + batchSize);
         const cards = await cardProvider.collection(entries, { signal });
         if (signal.aborted) return;
         entries.forEach((entry, index) => {
-          const card = cards[index]; const price = card ? CardPrices.toCAD(CardPrices.main(card)) : null;
-          total += entry.quantity;
-          if (price) { subtotal += price.value * entry.quantity; priced += entry.quantity; }
-          const figure = document.createElement('figure');
-          const caption = document.createElement('figcaption'); caption.textContent = `${entry.quantity} × ${entry.name} · ${I18N.t(entry.section === 'sideboard' ? 'sideboard' : 'mainDeck')}`;
-          Object.assign(caption.dataset, { quantity: entry.quantity, name: entry.name, section: entry.section });
-          if (card?.images.normal) { const link = document.createElement('a'); link.href = gameUrl('card-detail.html', { id: card.id, name: card.name }); const image = document.createElement('img'); image.src = card.images.normal; image.alt = card.name; image.loading = 'lazy'; link.append(image); figure.append(link); }
-          figure.append(caption); byId('deckImages').append(figure);
+          const card = cards[index];
+          const figure = figures[offset + index];
+          const url = card?.images.normal || card?.images.small;
+          if (url && /^https:\/\//i.test(url)) {
+            const image = document.createElement('img'); image.src = url; image.alt = card.name; image.loading = 'lazy';
+            image.onerror = () => image.remove();
+            figure.querySelector('.deck-image-placeholder').replaceWith(image);
+          }
         });
+        if (deck.provenance !== 'local') continue;
+        await CardPrices.ready;
+        if (signal.aborted) return;
+        entries.forEach((entry, index) => { const price = cards[index] ? CardPrices.toCAD(CardPrices.main(cards[index])) : null; total += entry.quantity; if (price) { subtotal += price.value * entry.quantity; priced += entry.quantity; } });
         deckPriceState = { subtotal, priced, complete: priced === total && offset + entries.length >= deck.entries.length, total: deck.entries.reduce((sum, entry) => sum + entry.quantity, 0) };
         renderDeckPrice();
       }
     } catch (error) { if (!signal.aborted) { deckPriceState = null; I18N.bind(byId('deckPrice'), error.code || error.message || 'sourceUnavailable'); } }
   }
-  function compare() {
+  async function compare() {
+    comparisonController?.abort(); comparisonController = new AbortController();
+    const signal = comparisonController.signal;
     const target = byId('comparison'); target.replaceChildren();
-    const decks = availableDecks(); const first = decks.find(deck => deck.id === byId('compareFirst').value); const second = decks.find(deck => deck.id === byId('compareSecond').value);
-    if (!first || !second) { target.textContent = I18N.t('deckUnavailable'); return; }
+    const decks = comparisonDecks(); const first = decks.find(deck => deck.id === byId('compareFirst').value); const second = decks.find(deck => deck.id === byId('compareSecond').value);
+    if (!first || !second) { target.textContent = I18N.t('comparisonNeedDecks'); return; }
     try {
-      for (const row of MetaAnalysis.compare(first, second)) {
-        const element = document.createElement('p'); element.textContent = `${row.name} · ${I18N.t(row.section === 'sideboard' ? 'sideboard' : 'mainDeck')}: ${row.first} / ${row.second} (${row.second - row.first >= 0 ? '+' : ''}${row.second - row.first})`; target.append(element);
+      const rows = MetaAnalysis.compare(first, second);
+      const summary = document.createElement('div'); summary.className = 'comparison-summary';
+      for (const [key, count] of [
+        ['compareShared', rows.filter(row => row.first && row.second).length],
+        ['compareOnlyFirst', rows.filter(row => row.first && !row.second).length],
+        ['compareOnlySecond', rows.filter(row => row.second && !row.first).length]
+      ]) {
+        const item = document.createElement('div');
+        const number = document.createElement('strong'); number.textContent = count;
+        const label = document.createElement('span'); label.textContent = I18N.t(key);
+        item.append(number, label); summary.append(item);
       }
-    } catch (error) { target.textContent = I18N.t(error.message); }
+      target.append(summary);
+      const note = document.createElement('p'); note.className = 'sample-note'; note.textContent = I18N.t('comparisonSectionNote'); target.append(note);
+      const cardProvider = CardData.provider(first.game);
+      for (const section of ['main', 'sideboard']) {
+        const sectionRows = rows.filter(row => row.section === section).sort((a, b) => a.name.localeCompare(b.name));
+        if (!sectionRows.length) continue;
+        const heading = document.createElement('h3'); heading.className = 'comparison-heading'; heading.textContent = I18N.t(section === 'main' ? 'mainDeck' : 'sideboard'); target.append(heading);
+        const table = document.createElement('table'); table.className = 'comparison-table';
+        const head = document.createElement('thead'); const headRow = document.createElement('tr');
+        for (const label of [I18N.t('compareCard'), byId('compareFirst').selectedOptions[0]?.textContent || I18N.t('firstDeck'), byId('compareSecond').selectedOptions[0]?.textContent || I18N.t('secondDeck')]) {
+          const th = document.createElement('th'); th.scope = 'col'; th.textContent = label; headRow.append(th);
+        }
+        head.append(headRow); table.append(head);
+        const body = document.createElement('tbody');
+        const pageRows = [];
+        for (const row of sectionRows) {
+          const tr = document.createElement('tr');
+          const nameCell = document.createElement('th'); nameCell.scope = 'row';
+          const cardName = document.createElement('div'); cardName.className = 'comparison-card';
+          const placeholder = document.createElement('span'); placeholder.className = 'comparison-art'; placeholder.setAttribute('aria-hidden', 'true');
+          const name = document.createElement('span'); name.textContent = row.name + (first.game === 'pokemon' && row.set && row.number ? ` (${row.set.toUpperCase()} ${row.number})` : '');
+          cardName.append(placeholder, name); nameCell.append(cardName); tr.append(nameCell);
+          for (const [value, other] of [[row.first, row.second], [row.second, row.first]]) {
+            const cell = document.createElement('td');
+            const badge = document.createElement('span'); badge.className = `comparison-count${value > other ? ' is-higher' : ''}${!value ? ' is-empty' : ''}`;
+            badge.textContent = value; cell.append(badge); tr.append(cell);
+          }
+          body.append(tr);
+          const entry = [...first.entries, ...second.entries].find(item => item.section === section && item.name === row.name && (first.game !== 'pokemon' || (item.set || null) === row.set && (item.number || null) === row.number));
+          pageRows.push({ element: tr, entry, placeholder, loaded: false, pending: false });
+        }
+        table.append(body); const scroll = document.createElement('div'); scroll.className = 'comparison-table-wrap'; scroll.append(table); target.append(scroll);
+        const navigation = document.createElement('nav'); navigation.className = 'comparison-pagination';
+        navigation.setAttribute('aria-label', I18N.t(section === 'main' ? 'mainDeck' : 'sideboard'));
+        const previous = document.createElement('button'); previous.type = 'button'; previous.className = 'btn-secondary'; previous.textContent = I18N.t('previousPage');
+        const status = document.createElement('span'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
+        const next = document.createElement('button'); next.type = 'button'; next.className = 'btn-secondary'; next.textContent = I18N.t('nextPage');
+        navigation.append(previous, status, next); target.append(navigation);
+        const pageSize = 4;
+        let page = 0;
+        async function showPage() {
+          const start = page * pageSize;
+          const visible = pageRows.slice(start, start + pageSize);
+          pageRows.forEach((item, index) => { item.element.hidden = index < start || index >= start + pageSize; });
+          status.textContent = `${start + 1} - ${Math.min(start + pageSize, pageRows.length)} / ${pageRows.length}`;
+          previous.disabled = page === 0; next.disabled = start + pageSize >= pageRows.length;
+          const batch = visible.filter(item => item.entry && !item.loaded && !item.pending);
+          if (!batch.length) return;
+          batch.forEach(item => { item.pending = true; });
+          try {
+            const cards = await cardProvider.collection(batch.map(item => item.entry), { signal });
+            if (signal.aborted) return;
+            batch.forEach(({ placeholder }, index) => {
+              const card = cards[index]; const url = card?.images?.normal || card?.images?.small;
+              if (!url || !/^https:\/\//i.test(url)) return;
+              const img = document.createElement('img'); img.src = url; img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
+              img.onerror = () => img.remove(); placeholder.append(img);
+            });
+            batch.forEach(item => { item.loaded = true; });
+          } catch { /* Counts stay usable when images cannot be loaded. */ }
+          finally { batch.forEach(item => { item.pending = false; }); }
+        }
+        previous.onclick = () => { if (page > 0) { page--; void showPage(); } };
+        next.onclick = () => { if ((page + 1) * pageSize < pageRows.length) { page++; void showPage(); } };
+        navigation.hidden = pageRows.length <= pageSize;
+        void showPage();
+      }
+    } catch (error) {
+      if (signal.aborted) return;
+      if (!target.children.length) target.textContent = I18N.t(error.message || 'sourceUnavailable');
+    }
   }
   function init() {
     const tabs = [...document.querySelectorAll('.workspace-tabs [role="tab"]')];
@@ -230,32 +352,76 @@ const Competitive = (() => {
       };
     });
     byId('configureAnalysis').onclick = () => { activateTab(byId('resultsTab')); byId('tournamentFormat').focus(); };
-    byId('tournamentGame').value = CardData.game;
     setOptions(byId('tournamentFormat'), formats[CardData.game].map(value => [value, value]), true);
-    byId('tournamentStart').value = new Date(Date.now() - 90 * 86400000).toISOString().slice(0, 10);
-    byId('tournamentEnd').value = new Date().toISOString().slice(0, 10);
+    byId('tournamentFormat').value = CardData.game === 'mtg' ? 'Modern' : 'STANDARD';
     sourceLink(byId('tournamentSource'), `${I18N.t('source')}: ${CardData.game === 'mtg' ? 'TopDeck.gg' : 'Limitless TCG'}`, CardData.game === 'mtg' ? 'https://topdeck.gg' : 'https://play.limitlesstcg.com');
     byId('tournamentFilters').onsubmit = event => { event.preventDefault(); void load(true); };
-    byId('tournamentGame').onchange = event => { location.href = `competitive.html?game=${event.target.value}`; };
+    document.querySelectorAll('[data-period]').forEach(option => { option.onclick = () => { if (period === option.dataset.period) return; period = option.dataset.period; document.querySelectorAll('[data-period]').forEach(item => item.setAttribute('aria-pressed', String(item === option))); void load(true); }; });
     for (const id of ['tournamentSearch', 'playerSearch', 'archetypeSearch']) byId(id).oninput = render;
     byId('tournamentFormat').onchange = () => { void load(true); };
     byId('moreTournaments').onclick = () => load(); byId('tournamentRetry').onclick = () => load();
-    byId('loadStandings').onclick = async event => {
-      const element = event.currentTarget; element.disabled = true;
+    async function loadAllStandings() {
+      const button = byId('loadStandings');
+      const comparisonButton = byId('comparisonLoad');
+      if (button.disabled) return;
+      if (!tournaments.length) {
+        byId('comparisonLoadStatus').textContent = byId('tournamentStatus').textContent || I18N.t('noResults');
+        return;
+      }
+      button.disabled = comparisonButton.disabled = true;
+      I18N.bind(byId('comparisonLoadStatus'), 'loading');
       const version = generation;
-      try { for (const tournament of tournaments) { if (version !== generation) break; await loadResults(tournament); } }
-      finally { element.disabled = false; }
+      let failed = false;
+      try {
+        for (const tournament of tournaments) {
+          if (version !== generation) break;
+          if (!await loadResults(tournament)) failed = true;
+        }
+        if (version === generation) {
+          if (failed) I18N.bind(byId('comparisonLoadStatus'), 'analysisPartial');
+          else { delete byId('comparisonLoadStatus').dataset.i18n; byId('comparisonLoadStatus').textContent = ''; }
+        }
+      } finally { button.disabled = comparisonButton.disabled = false; }
+    }
+    byId('loadStandings').onclick = loadAllStandings;
+    byId('analysisFilters').onsubmit = async event => {
+      event.preventDefault();
+      const button = event.currentTarget.querySelector('[type="submit"]');
+      if (button.disabled) return;
+      button.disabled = true;
+      const version = generation;
+      let incomplete = false;
+      try {
+        const selected = byId('analysisTournament').value;
+        const targets = tournaments.filter(tournament => (!selected || tournament.id === selected) && !results.has(tournament.id));
+        for (const tournament of targets) {
+          if (version !== generation) return;
+          byId('analysisStatus').textContent = I18N.t('analysisLoading');
+          if (!await loadResults(tournament)) incomplete = true;
+        }
+        if (version !== generation) return;
+        analyze();
+        if (incomplete) byId('analysisStatus').textContent += ` \u00b7 ${I18N.t('analysisPartial')}`;
+      } finally { button.disabled = false; }
     };
-    byId('analysisFilters').onsubmit = event => { event.preventDefault(); analyze(); };
     byId('compareButton').onclick = compare;
+    byId('comparisonLoad').onclick = loadAllStandings;
     byId('pasteDeckForm').onsubmit = event => {
       event.preventDefault();
       try {
         const parsed = DeckImport.parse(byId('pasteDeck').value, { game: CardData.game });
         if (!parsed.entries.length || parsed.warnings.length) throw new Error('invalidImport');
-        const deck = { id: `local:${Date.now()}`, game: CardData.game, format: byId('importDeckFormat').value, archetype: byId('importDeckName').value, entries: parsed.entries, provenance: 'local', source: 'local' };
+        const deck = { id: `local:${++importedDeckCounter}`, game: CardData.game, format: byId('importDeckFormat').value.trim() || filters().format, archetype: byId('importDeckName').value.trim() || I18N.t('deckName'), entries: parsed.entries, provenance: 'local', source: 'local' };
+        importedDecks.push(deck);
+        updateAnalysisOptions();
+        byId('compareSecond').value = deck.id;
         byId('importStatus').textContent = ''; delete byId('importStatus').dataset.i18n; void openDeck(deck);
       } catch (error) { I18N.bind(byId('importStatus'), error.message); }
+    };
+    byId('openDeckSearch').onclick = () => {
+      if (!currentDeck) return;
+      if (!AppStorage.session.setItem('fileCards', JSON.stringify({ version: 2, entries: currentDeck.entries, fromCompetition: true }))) { I18N.bind(byId('deckCopyStatus'), 'importStorageUnavailable'); return; }
+      location.href = gameUrl('card.html', { source: 'file' });
     };
     byId('closeDeck').onclick = () => byId('deckDialog').close();
     byId('deckDialog').addEventListener('close', () => { deckController?.abort(); focusBeforeDeck?.focus(); });
@@ -273,6 +439,6 @@ const Competitive = (() => {
     I18N.updateDOM(); void load();
   }
   document.addEventListener('DOMContentLoaded', init);
-  window.addEventListener('pagehide', () => { controller.abort(); deckController?.abort(); });
+  window.addEventListener('pagehide', () => { controller.abort(); deckController?.abort(); comparisonController?.abort(); });
   return { deckText };
 })();
