@@ -26,6 +26,7 @@
       <label for="deckPassword" data-i18n="authPassword">Senha</label>
       <input type="password" id="deckPassword" name="password" autocomplete="current-password" maxlength="128" required aria-describedby="loginError passwordHelp">
       <p id="passwordHelp" class="deck-note" data-i18n="authPasswordHelp" hidden>Use pelo menos 8 caracteres.</p>
+      <button id="forgotPassword" type="button" class="auth-forgot" data-i18n="authForgotPassword">Forgot password?</button>
       <div id="signupFields" hidden>
         <label for="confirmPassword" data-i18n="authConfirmPassword">Confirmar senha</label>
         <input type="password" id="confirmPassword" name="confirmPassword" autocomplete="new-password" maxlength="128" aria-describedby="loginError">
@@ -33,6 +34,14 @@
       <p id="loginError" class="deck-error" role="alert"></p>
       <button id="authSubmit" type="submit" class="deck-button primary" data-i18n="login">Entrar</button>
       <button id="switchAuth" type="button" class="deck-button" data-i18n="authNeedAccount">Ainda não tem conta? Cadastre-se</button>
+    </form>
+    <form id="recoverForm" hidden>
+      <p class="deck-note" data-i18n="authRecoveryIntro"></p>
+      <label for="recoverEmail" data-i18n="authEmail">E-mail</label>
+      <input type="email" id="recoverEmail" autocomplete="email" maxlength="254" required aria-describedby="recoverStatus">
+      <p id="recoverStatus" class="deck-error" role="status" aria-live="polite"></p>
+      <button id="recoverSubmit" type="submit" class="deck-button primary" data-i18n="authSendRecovery"></button>
+      <button id="recoverBack" type="button" class="deck-button" data-i18n="authBackToLogin"></button>
     </form>
     <p class="deck-note" data-i18n="libraryCloudIntro">Seus decks e sua wishlist são salvos na sua conta e ficam disponíveis em outros dispositivos.</p>
   </main>

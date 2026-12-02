@@ -10,6 +10,7 @@
   function render() {
     const signup = mode === 'signup';
     $('signupFields').hidden = !signup;
+    $('forgotPassword').hidden = signup;
     $('confirmPassword').required = signup;
     $('deckPassword').autocomplete = signup ? 'new-password' : 'current-password';
     $('deckPassword').minLength = signup ? 8 : 1;
@@ -25,6 +26,38 @@
     $('loginError').textContent = ''; delete $('loginError').dataset.i18n;
     render(); $('authEmail').focus();
   };
+  $('forgotPassword').onclick = () => {
+    if (busy) return;
+    $('recoverEmail').value = $('authEmail').value.trim();
+    $('deckLoginForm').hidden = true; $('recoverForm').hidden = false;
+    I18N.bind($('authHeading'), 'authResetHeading');
+    $('recoverStatus').textContent = ''; delete $('recoverStatus').dataset.i18n;
+    $('recoverEmail').focus();
+  };
+  $('recoverBack').onclick = () => {
+    if (busy) return;
+    $('authEmail').value = $('recoverEmail').value.trim();
+    $('recoverForm').hidden = true; $('deckLoginForm').hidden = false;
+    render(); $('authEmail').focus();
+  };
+  $('recoverForm').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (busy || !$('recoverForm').reportValidity()) return;
+    busy = true; $('recoverSubmit').disabled = true; $('recoverBack').disabled = true;
+    $('recoverForm').setAttribute('aria-busy', 'true');
+    I18N.bind($('recoverStatus'), 'authWorking');
+    try {
+      await DeckAccess.requestPasswordReset($('recoverEmail').value.trim());
+      I18N.bind($('recoverStatus'), 'authRecoverySent');
+      $('recoverStatus').classList.add('auth-success');
+    } catch (error) {
+      $('recoverStatus').classList.remove('auth-success');
+      I18N.bind($('recoverStatus'), knownErrors.has(error.message) ? error.message : 'authUnavailable');
+    } finally {
+      busy = false; $('recoverSubmit').disabled = false; $('recoverBack').disabled = false;
+      $('recoverForm').removeAttribute('aria-busy');
+    }
+  });
   $('deckLoginForm').addEventListener('submit', async event => {
     event.preventDefault();
     if (busy || !$('deckLoginForm').reportValidity()) return;
@@ -55,6 +88,7 @@
     message(fragment.has('error') ? 'authConfirmationFailed' : 'authEmailConfirmed', !fragment.has('error'));
   }
   render();
+  if (new URLSearchParams(location.search).get('mode') === 'recover') $('forgotPassword').click();
   void DeckAccess.ready.then(() => {
     if (DeckAccess.allowed()) window.location.replace('my-decks.html');
     else if (DeckAccess.error() && DeckAccess.error() !== 'authRequired') message(knownErrors.has(DeckAccess.error()) ? DeckAccess.error() : 'authUnavailable');

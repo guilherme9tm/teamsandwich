@@ -78,6 +78,7 @@ const DeckAccess = (() => {
       if (result.user) { revision++; error = null; update(result.user); broadcast(); }
       return result;
     },
+    async requestPasswordReset(email) { return request('recover', { email }); },
     async logout() { if (pending) await pending; await request('logout'); revision++; error = null; update(null); broadcast(); }
   };
   api.ready = refresh();

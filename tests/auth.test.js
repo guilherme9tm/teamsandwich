@@ -115,3 +115,52 @@ test('invalid credentials, unconfirmed email and rate limits have actionable gen
     assert.equal(calls, 10);
   });
 });
+
+test('password recovery sends a fixed redirect and hides account existence', async () => {
+  const calls = [];
+  await withServer({ fetchImpl: async (url, options) => {
+    calls.push({ url, options });
+    if (JSON.parse(options.body).email === 'unknown@example.com') return Response.json({ message: 'user not found' }, { status: 400 });
+    return Response.json({});
+  } }, async request => {
+    for (const email of [user.email, 'unknown@example.com']) {
+      const result = await request('recover', { email, redirect: 'https://attacker.example' });
+      assert.equal(result.status, 200); assert.deepEqual(await result.json(), { requested: true });
+      assert.equal(result.headers.get('set-cookie'), null);
+    }
+    assert.equal(calls[0].url, `https://project.supabase.co/auth/v1/recover?redirect_to=${encodeURIComponent(`${origin}/reset-password.html`)}`);
+    assert.deepEqual(JSON.parse(calls[0].options.body), { email: user.email });
+    assert.equal((await request('recover', { email: 'not-an-email' })).status, 400);
+    assert.equal((await request('recover', { email: user.email }, { Origin: 'https://attacker.example' })).status, 403);
+  });
+});
+test('resetting the password requires a valid recovery token and never starts a site session', async () => {
+  const token = 'test.valid-recovery-token-123456789'; const calls = [];
+  await withServer({ fetchImpl: async (url, options) => {
+    calls.push({ url, options });
+    if (url.endsWith('/user')) return Response.json(user);
+    if (url.endsWith('/logout?scope=local')) return new Response(null, { status: 204 });
+    assert.fail('unexpected provider request');
+  } }, async request => {
+    const result = await request('reset-password', { accessToken: token, password: 'new-password-123' });
+    assert.equal(result.status, 200); assert.deepEqual(await result.json(), { updated: true });
+    assert.equal(result.headers.get('set-cookie'), null);
+    assert.equal(calls[0].options.method, 'PUT');
+    assert.equal(calls[0].options.headers.Authorization, `Bearer ${token}`);
+    assert.deepEqual(JSON.parse(calls[0].options.body), { password: 'new-password-123' });
+    assert.match(calls[1].url, /logout\?scope=local$/);
+    for (const invalid of [{ accessToken: '', password: 'new-password-123' }, { accessToken: token, password: 'short' }, { accessToken: 'bad\ntoken'.repeat(5), password: 'new-password-123' }]) {
+      assert.equal((await request('reset-password', invalid)).status, 400);
+    }
+    assert.equal((await request('reset-password', { accessToken: token, password: 'new-password-123' }, { Origin: 'https://attacker.example' })).status, 403);
+    assert.equal(calls.length, 2);
+  });
+});
+test('expired recovery token and weak provider password policies return useful safe errors', async () => {
+  for (const [status, expected] of [[401, 'authRecoveryInvalid'], [422, 'authPasswordRejected'], [429, 'authRateLimited'], [500, 'authUnavailable']]) {
+    await withServer({ fetchImpl: async () => Response.json({ message: 'secret internal detail' }, { status }) }, async request => {
+      const result = await request('reset-password', { accessToken: 'invalid-token-123456789123', password: 'new-password-123' });
+      const data = await result.json(); assert.equal(data.error, expected); assert.ok(!JSON.stringify(data).includes('secret'));
+    });
+  }
+});

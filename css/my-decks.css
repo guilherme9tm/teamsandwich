@@ -127,3 +127,6 @@
   .deck-card-actions { flex-wrap: wrap; }
   .deck-inline-form > label:first-child { width: 100%; }
 }
+
+.deck-login .auth-forgot { width: auto; display: block; margin: 8px 0 14px auto; padding: 4px 0; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 13px; cursor: pointer; }
+.auth-forgot:hover { text-decoration: underline; }

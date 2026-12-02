@@ -10,7 +10,7 @@ const accessKey = 'teamSandwich.deckAccess.v1';
 
 async function page(file = 'my-decks.html', { authenticated = true, local = {}, query = '', offline = false, identity = user, authError = null, libraryError = null } = {}) {
   const html = fs.readFileSync(file, 'utf8');
-  const errors = []; const requests = [];
+  const errors = []; const requests = []; const authCalls = [];
   let initial = [];
   try { if (identity.id === user.id) initial = JSON.parse(local[storageKey] || 'null')?.decks || []; } catch { /* Preserved local data is not a cloud response. */ }
   const remote = { items: initial, revision: initial.length ? 1 : 0 };
@@ -23,6 +23,7 @@ async function page(file = 'my-decks.html', { authenticated = true, local = {}, 
       for (const [key, value] of Object.entries(local)) window.localStorage.setItem(key, value);
       window.fetch = async (url, options) => {
         requests.push(url);
+        if (url === '/api/auth/recover' || url === '/api/auth/reset-password') { authCalls.push({ url, body: JSON.parse(options.body) }); return Response.json(url.endsWith('/recover') ? { requested: true } : { updated: true }); }
         if (url === '/api/auth/session') {
           if (authError) return Response.json({ error: authError }, { status: 503 });
           return Response.json(authenticated ? { user: identity } : { error: 'authRequired' }, { status: authenticated ? 200 : 401 });
@@ -60,7 +61,7 @@ async function page(file = 'my-decks.html', { authenticated = true, local = {}, 
   }
   await dom.window.eval('DeckAccess.ready');
   await new Promise(resolve => setTimeout(resolve, 0));
-  return { dom, document: dom.window.document, errors, requests };
+  return { dom, document: dom.window.document, errors, requests, authCalls };
 }
 function submit(current, form) {
   current.document.getElementById(form).dispatchEvent(new current.dom.window.Event('submit', { bubbles: true, cancelable: true }));
@@ -460,4 +461,50 @@ test('deck language changes preserve drafts, selected deck, quantities and impor
     assert.equal(select.value, 'fr');
     assert.deepEqual(current.errors, []); assert.deepEqual(reopened.errors, []);
   } finally { current.dom.window.close(); reopened?.dom.window.close(); }
+});
+
+test('password recovery asks for email and shows a generic confirmation', async () => {
+  const current = await page('login.html', { authenticated: false });
+  try {
+    current.document.getElementById('forgotPassword').click();
+    assert.equal(current.document.getElementById('deckLoginForm').hidden, true);
+    assert.equal(current.document.getElementById('recoverForm').hidden, false);
+    current.document.getElementById('recoverEmail').value = 'player@example.com';
+    submit(current, 'recoverForm');
+    await waitFor(() => /If an account exists/.test(current.document.getElementById('recoverStatus').textContent));
+    assert.deepEqual(current.authCalls[0], { url: '/api/auth/recover', body: { email: 'player@example.com' } });
+    current.document.getElementById('recoverBack').click();
+    assert.equal(current.document.getElementById('deckLoginForm').hidden, false);
+    assert.deepEqual(current.errors, []);
+  } finally { current.dom.window.close(); }
+});
+test('recovery page removes the token from the URL, verifies passwords and does not store the token', async () => {
+  const token = 'valid-recovery-token-1234567890';
+  const current = await page('reset-password.html', { authenticated: false, query: `#access_token=${token}&refresh_token=do-not-store&type=recovery` });
+  try {
+    assert.equal(current.dom.window.location.hash, '');
+    assert.equal(current.document.getElementById('resetPasswordForm').hidden, false);
+    current.document.getElementById('newPassword').value = 'new-password-123';
+    current.document.getElementById('newPasswordConfirm').value = 'different-password';
+    submit(current, 'resetPasswordForm');
+    assert.equal(current.authCalls.length, 0);
+    current.document.getElementById('newPasswordConfirm').value = 'new-password-123';
+    submit(current, 'resetPasswordForm');
+    await waitFor(() => /Password updated/.test(current.document.getElementById('resetStatus').textContent));
+    assert.deepEqual(current.authCalls[0], { url: '/api/auth/reset-password', body: { accessToken: token, password: 'new-password-123' } });
+    assert.equal(current.document.getElementById('resetPasswordForm').hidden, true);
+    assert.equal(current.document.getElementById('resetLoginLink').hidden, false);
+    assert.ok(!JSON.stringify(current.dom.window.localStorage).includes(token));
+    assert.ok(!JSON.stringify(current.dom.window.sessionStorage).includes(token));
+    assert.deepEqual(current.errors, []);
+  } finally { current.dom.window.close(); }
+});
+test('recovery page refuses fragments without recovery type', async () => {
+  const current = await page('reset-password.html', { authenticated: false, query: '#access_token=valid-token-123456789012345&type=signup' });
+  try {
+    assert.equal(current.document.getElementById('resetPasswordForm').hidden, true);
+    assert.equal(current.document.getElementById('requestNewLink').hidden, false);
+    assert.equal(current.dom.window.location.hash, '');
+    assert.deepEqual(current.authCalls, []);
+  } finally { current.dom.window.close(); }
 });

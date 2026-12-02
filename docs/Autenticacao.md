@@ -9,8 +9,8 @@ O código está pronto para configurar. Nenhum projeto, conta de provedor ou ser
 1. Crie ou use um projeto **Free** no [Supabase](https://supabase.com/dashboard).
 2. No diálogo **Connect** ou nas configurações de API, copie **Project URL** e **Publishable key** (`sb_publishable_...`). A chave legada `anon` também é aceita, mas prefira a publishable. Não use `service_role`, `sb_secret_...` nem a senha do banco. [Documentação das chaves](https://supabase.com/docs/guides/getting-started/api-keys).
 3. Em **Authentication → Sign In / Providers → Email**, habilite cadastro com e-mail e senha. Mantenha **Confirm email** habilitado e defina senha mínima de 8 caracteres. O aplicativo aceita até 128 caracteres.
-4. Em **Authentication → URL Configuration**, configure **Site URL** como `https://SEU-SERVICO.onrender.com` e adicione `https://SEU-SERVICO.onrender.com/login.html` à lista de redirecionamentos permitidos. Substitua pelo domínio real; não use curingas em produção.
-5. Para desenvolvimento, adicione também `http://127.0.0.1:5500/login.html` aos redirecionamentos permitidos.
+4. Em **Authentication → URL Configuration**, configure **Site URL** como `https://SEU-SERVICO.onrender.com` e adicione `https://SEU-SERVICO.onrender.com/login.html` e `https://SEU-SERVICO.onrender.com/reset-password.html` à lista de redirecionamentos permitidos. Substitua pelo domínio real; não use curingas em produção.
+5. Para desenvolvimento, adicione também `http://127.0.0.1:5500/login.html` e `http://127.0.0.1:5500/reset-password.html` aos redirecionamentos permitidos.
 
 ## 2. Confirmação de e-mail
 
@@ -57,7 +57,7 @@ Live Server sozinho não implementa as rotas `/api/auth/*`. Sem o Node ou sem as
 - Operações de escrita exigem origem configurada. Login/cadastro validam entradas e têm limitação em memória de 10 tentativas por endereço de e-mail e 100 por IP de conexão em 10 minutos, além dos limites do Supabase. O servidor não confia em `X-Forwarded-For` arbitrário. No Render, conexões de proxy podem compartilhar esse limite; réplicas e reinícios não compartilham os contadores. Para tráfego maior, será preciso rever essa proteção.
 - **Contas, decks e wishlist** ficam no Supabase após aplicar a [migração das listas](ListasDaConta.md). As listas podem ser recuperadas em outros dispositivos. Cópias antigas e rascunhos ainda podem existir no navegador; não são criptografados contra alguém com acesso ao perfil ou às ferramentas de desenvolvimento.
 - Inicializar/revalidar o acesso requer rede. Falhas do serviço bloqueiam a interface; cookies não são apagados por indisponibilidade temporária. A conta é revalidada ao retornar à aba e periodicamente enquanto a página está visível.
-- Recuperação automática de senha, login social e edição/exclusão de conta pela interface não fazem parte desta entrega. Não habilite MFA obrigatório para esses usuários sem implementar o fluxo correspondente.
+- Login social e edição/exclusão de conta pela interface não fazem parte desta entrega. Não habilite MFA obrigatório para esses usuários sem implementar o fluxo correspondente.
 - O [plano Free do Supabase](https://supabase.com/pricing) informa 50 mil usuários ativos mensais, banco de 500 MB, 2 projetos ativos e pausa após uma semana de inatividade. É um plano gratuito, não um período de teste. O uso precisa respeitar também limites de e-mail e API. Estimativa para Auth: **US$ 0/mês dentro dessas cotas**, mais o Render e SMTP nos respectivos planos gratuitos; domínio próprio e excessos não estão incluídos.
 
 ## Validação da implementação
@@ -65,3 +65,10 @@ Live Server sozinho não implementa as rotas `/api/auth/*`. Sem o Node ou sem as
 Execute `npm run check` e `npm test`. Os testes cobrem contratos do Supabase com respostas simuladas, cookies, renovação, saída, CSRF, limites de entrada/tentativas, ausência de configuração, cadastro, tradução e preservação/separação dos decks. Eles não criam usuários reais, não comprovam entrega de e-mail e não substituem a conferência acima com um projeto configurado.
 
 Documentação oficial consultada em 26/11/2026: [autenticação por senha](https://supabase.com/docs/guides/auth/passwords), [endpoints Auth](https://supabase.github.io/auth/), [sessões](https://supabase.com/docs/guides/auth/sessions).
+
+
+## Recuperar senha
+
+Na tela de login, escolha **Esqueceu sua senha?** e informe o e-mail. A resposta é a mesma para endereços cadastrados e não cadastrados. Se houver uma conta, o Supabase envia um link para `reset-password.html`; após escolher e confirmar a nova senha, entre normalmente. O link padrão do Supabase usa o fluxo implícito de recuperação; mantenha `{{ .ConfirmationURL }}` no modelo de e-mail. Adicione a URL exata de `reset-password.html` de cada ambiente na lista de redirecionamentos do Supabase e configure SMTP para entrega fora da equipe do projeto. `APP_ORIGIN` deve corresponder à origem do site.
+
+O servidor encaminha os pedidos de recuperação e atualização, aplica limites e valida a origem. O token temporário da recuperação é removido da URL, mantido apenas na memória da página e enviado ao servidor para atualizar a senha no Supabase; não inicia uma sessão no site e não é gravado no navegador. O servidor tenta encerrar a sessão temporária depois da alteração.

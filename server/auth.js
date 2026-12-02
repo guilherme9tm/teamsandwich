@@ -1,5 +1,6 @@
 'use strict';
 const { createLibrary } = require('./library');
+const { createHash } = require('node:crypto');
 
 // Supabase owns credentials and persistent users. Render only proxies Auth and
 // keeps tokens in HttpOnly cookies; no service-role key or local user database.
@@ -57,6 +58,10 @@ function createAuth({ url = process.env.SUPABASE_URL, key = process.env.SUPABASE
       if ((data.code || data.error_code) === 'email_not_confirmed') throw fail('authEmailUnconfirmed', 403);
       if (response.status >= 500) throw fail('authUnavailable', 503);
       if (endpoint.startsWith('token?grant_type=password')) throw fail('authInvalidCredentials', 401);
+      if (endpoint === 'user' && method === 'PUT') {
+        if ([401, 403].includes(response.status)) throw fail('authRecoveryInvalid', 401);
+        throw fail('authPasswordRejected', 400);
+      }
       if (endpoint.startsWith('token?') || endpoint === 'user' || endpoint.startsWith('logout')) throw fail('authRequired', 401);
       throw fail('authSignupFailed', 400);
     }
@@ -112,7 +117,7 @@ function createAuth({ url = process.env.SUPABASE_URL, key = process.env.SUPABASE
   }
   const handle = async (request, response, pathname, json) => {
     const action = pathname.slice('/api/auth/'.length);
-    if (!['session', 'signup', 'login', 'logout'].includes(action)) return json(response, 404, { error: 'notFound' });
+    if (!['session', 'signup', 'login', 'logout', 'recover', 'reset-password'].includes(action)) return json(response, 404, { error: 'notFound' });
     if (request.method !== (action === 'session' ? 'GET' : 'POST')) return json(response, 405, { error: 'methodNotAllowed' });
     if (!configured) return json(response, 503, { error: 'authNotConfigured' });
     // Exact configured origin, JSON requests and SameSite cookies prevent CSRF.
@@ -126,7 +131,22 @@ function createAuth({ url = process.env.SUPABASE_URL, key = process.env.SUPABASE
         return json(response, 200, { user: null });
       }
       const input = await body(request);
+      if (action === 'reset-password') {
+        const token = input.accessToken;
+        if (typeof token !== 'string' || !/^[A-Za-z0-9._-]{20,4096}$/.test(token) || typeof input.password !== 'string' || input.password.length < 8 || input.password.length > 128) throw fail('authInvalidInput', 400);
+        limit(request, `recovery:${createHash('sha256').update(token).digest('hex')}`);
+        await upstream('user', { method: 'PUT', token, body: { password: input.password } });
+        try { await upstream('logout?scope=local', { token }); } catch { /* Password already changed; don't claim it failed. */ }
+        return json(response, 200, { updated: true });
+      }
       const email = typeof input.email === 'string' ? input.email.trim() : '';
+      if (action === 'recover') {
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) throw fail('authInvalidInput', 400);
+        limit(request, email);
+        try { await upstream(`recover?redirect_to=${encodeURIComponent(`${origin}/reset-password.html`)}`, { body: { email } }); }
+        catch (error) { if (error.message !== 'authSignupFailed') throw error; }
+        return json(response, 200, { requested: true });
+      }
       const password = input.password;
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || typeof password !== 'string'
         || password.length > 128 || password.length < (action === 'signup' ? 8 : 1)) throw fail('authInvalidInput', 400);
