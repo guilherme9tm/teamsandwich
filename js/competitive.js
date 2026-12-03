@@ -208,10 +208,13 @@ const Competitive = (() => {
     const figures = deck.entries.map(entry => {
       const figure = document.createElement('figure');
       const placeholder = document.createElement('div'); placeholder.className = 'deck-image-placeholder'; placeholder.textContent = entry.name;
+      const art = document.createElement('div');
+      DeckCardStack.update(art, entry.quantity);
+      art.append(placeholder);
       const caption = document.createElement('figcaption');
       Object.assign(caption.dataset, { quantity: entry.quantity, name: entry.name, section: entry.section });
       caption.textContent = `${entry.quantity} \u00d7 ${entry.name} \u00b7 ${I18N.t(entry.section === 'sideboard' ? 'sideboard' : 'mainDeck')}`;
-      figure.append(placeholder, caption); images.append(figure); return figure;
+      figure.append(art, caption); images.append(figure); return figure;
     });
     if (!byId('deckDialog').open) byId('deckDialog').showModal();
     let subtotal = 0; let priced = 0; let total = 0;
@@ -228,9 +231,22 @@ const Competitive = (() => {
           const figure = figures[offset + index];
           const url = card?.images.normal || card?.images.small;
           if (url && /^https:\/\//i.test(url)) {
-            const image = document.createElement('img'); image.src = url; image.alt = card.name; image.loading = 'lazy';
-            image.onerror = () => image.remove();
-            figure.querySelector('.deck-image-placeholder').replaceWith(image);
+            const image = document.createElement('img'); image.alt = card.name; image.loading = 'lazy';
+            const art = figure.querySelector('.card-copy-stack');
+            const placeholder = art.querySelector('.deck-image-placeholder');
+            image.onload = () => {
+              art.style.setProperty('--deck-card-image', `url(${JSON.stringify(image.currentSrc || image.src)})`);
+              art.classList.add('has-image');
+              placeholder.hidden = true;
+            };
+            image.onerror = () => {
+              image.remove();
+              art.classList.remove('has-image');
+              art.style.removeProperty('--deck-card-image');
+              placeholder.hidden = false;
+            };
+            image.src = url;
+            art.append(image);
           }
         });
         if (deck.provenance !== 'local') continue;

@@ -51,8 +51,6 @@
 .deck-card { min-width: 0; padding: 15px 12px 12px; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--bg-card); }
 .deck-card.is-missing { border: 2px solid #db6764; padding: 14px 11px 11px; background: linear-gradient(180deg, #512a2720, #8b302534); }
 .deck-card-art { position: relative; isolation: isolate; aspect-ratio: 488/680; margin: 12px 7px 14px 0; border-radius: 9px; background: var(--bg-secondary); display: grid; place-items: center; }
-.deck-card-art.has-image::before, .deck-card-art.has-image::after { content: ''; position: absolute; inset: 0; border-radius: 9px; background: var(--deck-card-image) center / contain no-repeat; box-shadow: 1px 2px 5px #0006; z-index: -1; transform: translate(6px, -6px) rotate(2deg); }
-.deck-card-art.has-image::after { transform: translate(12px, -12px) rotate(4deg); z-index: -2; }
 .deck-card-art img { position: absolute; width: 100%; height: 100%; object-fit: contain; border-radius: 9px; }
 .deck-image-fallback { color: var(--text-secondary); font-size: .8rem; padding: 16px; text-align: center; }
 .has-image .deck-image-fallback { visibility: hidden; }
@@ -86,8 +84,6 @@
 .deck-login, .decks-topbar, .deck-dialog[open] { animation: deck-surface-in 280ms cubic-bezier(.2,.7,.2,1) both; }
 .deck-dialog[open]::backdrop { animation: deck-backdrop-in 180ms ease-out; }
 .deck-card-art.has-image img { animation: deck-image-in 220ms ease-out; }
-.deck-card-art.has-image::before { --stack-transform: translate(6px, -6px) rotate(2deg); animation: deck-stack-in 320ms ease-out both; }
-.deck-card-art.has-image::after { --stack-transform: translate(12px, -12px) rotate(4deg); animation: deck-stack-in 360ms 40ms ease-out both; }
 [data-leaving] { pointer-events: none; }
 @keyframes deck-surface-in {
   from { opacity: 0; transform: translateY(12px) scale(.98); }
@@ -95,10 +91,6 @@
 }
 @keyframes deck-image-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes deck-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes deck-stack-in {
-  from { opacity: 0; transform: translate(0, 0) rotate(0); }
-  to { opacity: 1; transform: var(--stack-transform); }
-}
 @media (prefers-reduced-motion: reduce) {
   .decks-page *, .decks-page *::before, .decks-page *::after { animation: none !important; transition: none !important; }
 }

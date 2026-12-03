@@ -152,6 +152,8 @@
     }
   }
   function summary(tile, card) {
+    DeckCardStack.update(tile.querySelector('.deck-card-art'), card.quantity);
+    tile.querySelector('.deck-copy-count').textContent = `${card.quantity} ×`;
     const missing = Math.max(0, card.quantity - card.owned);
     tile.classList.toggle('is-missing', missing > 0);
     tile.querySelector('.deck-card-status').textContent = I18N.t('ownedSummary', { owned: card.owned, quantity: card.quantity, status: missing ? I18N.t('missingCards', { count: missing }) : I18N.t('cardComplete') });
@@ -166,7 +168,7 @@
     tile.className = 'deck-card';
     tile.dataset.cardId = card.id;
     tile.innerHTML = `<div class="deck-card-art"><span class="deck-image-fallback" data-i18n="loadingImage">${I18N.t('loadingImage')}</span></div>
-      <h3>${escape(card.name)}</h3>${card.set && card.number ? `<p class="deck-printing">${escape(card.set.toUpperCase())} · ${escape(card.number)}</p>` : ''}<p class="deck-card-status" aria-live="polite"></p>
+      <h3><span class="deck-copy-count"></span> ${escape(card.name)}</h3>${card.set && card.number ? `<p class="deck-printing">${escape(card.set.toUpperCase())} · ${escape(card.number)}</p>` : ''}<p class="deck-card-status" aria-live="polite"></p>
       <div class="deck-card-counts"><label><span data-i18n="requiredCopies">${I18N.t('requiredCopies')}</span><input class="required-count" type="number" min="1" max="1000" step="1" value="${card.quantity}" data-i18n-aria="requiredCardCopies" aria-label="${escape(I18N.t('requiredCardCopies', { name: card.name }))}"></label>
       <label><span data-i18n="ownedCopies">${I18N.t('ownedCopies')}</span><input class="owned-count" type="number" min="0" max="1000" step="1" value="${card.owned}" data-i18n-aria="ownedCardCopies" aria-label="${escape(I18N.t('ownedCardCopies', { name: card.name }))}"></label></div>
       <div class="deck-card-actions"><button type="button" class="deck-button minus" data-i18n-aria="decreaseOwned" aria-label="${escape(I18N.t('decreaseOwned', { name: card.name }))}">−</button><button type="button" class="deck-button plus" data-i18n-aria="increaseOwned" aria-label="${escape(I18N.t('increaseOwned', { name: card.name }))}">+</button><button type="button" class="deck-remove" data-i18n="remove">${I18N.t('remove')}</button></div>`;

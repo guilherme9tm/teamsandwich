@@ -288,6 +288,17 @@ test('import, open folder, own two Bolts, reload and retain the missing-two labe
     assert.equal(saved(current).decks[0].cards[0].owned, 0);
     current.document.querySelector('.deck-box').click();
     const owned = current.document.querySelector('.owned-count');
+    const art = current.document.querySelector('.deck-card-art');
+    assert.equal(art.querySelectorAll('.card-copy-layer').length, 3);
+    const required = current.document.querySelector('.required-count');
+    change(current, required, '1');
+    assert.equal(art.querySelectorAll('.card-copy-layer').length, 0);
+    change(current, required, '2');
+    assert.equal(art.querySelectorAll('.card-copy-layer').length, 1);
+    change(current, required, '50');
+    assert.equal(art.querySelectorAll('.card-copy-layer').length, 3);
+    assert.equal(current.document.querySelector('.deck-copy-count').textContent, '50 ×');
+    change(current, required, '4');
     owned.value = '2'; owned.dispatchEvent(new current.dom.window.Event('input', { bubbles: true }));
     assert.equal(current.document.querySelector('.deck-card-status').textContent, '2 of 4 · Missing 2');
     assert.ok(current.document.querySelector('.deck-card.is-missing'));
@@ -342,7 +353,7 @@ test('unavailable catalog and images leave names, counts and edits usable', asyn
     await upload(current, '4 Lightning Bolt'); submit(current, 'importForm'); current.document.querySelector('.deck-box').click();
     await new Promise(resolve => setTimeout(resolve, 30));
     assert.match(current.document.querySelector('.deck-image-fallback').textContent, /Image unavailable/);
-    assert.equal(current.document.querySelector('.deck-card h3').textContent, 'Lightning Bolt');
+    assert.equal(current.document.querySelector('.deck-card h3').textContent, '4 × Lightning Bolt');
     change(current, current.document.querySelector('.owned-count'), '2');
     assert.equal(saved(current).decks[0].cards[0].owned, 2);
     assert.deepEqual(current.errors, []);
