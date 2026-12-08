@@ -14,6 +14,39 @@ const Competitive = (() => {
   let deckController = null;
   let comparisonController = null;
   let focusBeforeDeck = null;
+  const previewCards = new WeakMap();
+  function deckPreview(deck) {
+    const link = document.createElement('a');
+    link.className = 'standings-deck-preview'; link.href = '#deckDialog';
+    link.setAttribute('aria-label', `${I18N.t('openDeck')}: ${deck.archetype || deck.player || I18N.t('deckName')}`);
+    link.onclick = event => { event.preventDefault(); void openDeck(deck); };
+    const entries = deck.entries.filter(entry => entry.section !== 'sideboard').slice(0, 15);
+    if (!entries.length) entries.push(...deck.entries.slice(0, 15));
+    const tiles = entries.map(entry => {
+      const tile = document.createElement('span'); tile.className = 'deck-thumbnail-card'; tile.title = `${entry.quantity} × ${entry.name}`;
+      const fallback = document.createElement('span'); fallback.className = 'deck-thumbnail-name'; fallback.textContent = entry.name;
+      const quantity = document.createElement('span'); quantity.className = 'deck-thumbnail-quantity'; quantity.textContent = `× ${entry.quantity}`;
+      tile.append(fallback, quantity); link.append(tile); return { tile, fallback };
+    });
+    let pending = previewCards.get(deck);
+    if (!pending) {
+      pending = CardData.provider(deck.game).collection(entries, { signal: controller.signal });
+      previewCards.set(deck, pending);
+      pending.catch(() => previewCards.delete(deck));
+    }
+    pending.then(cards => {
+      if (!link.isConnected) return;
+      tiles.forEach(({ tile, fallback }, index) => {
+        const url = cards[index]?.images?.small || cards[index]?.images?.normal;
+        if (!url || !/^https:\/\//i.test(url)) return;
+        const image = document.createElement('img'); image.alt = entries[index].name; image.loading = 'lazy'; image.decoding = 'async';
+        image.onload = () => { fallback.hidden = true; };
+        image.onerror = () => { image.remove(); fallback.hidden = false; };
+        image.src = url; tile.prepend(image);
+      });
+    }).catch(() => { /* Named thumbnails remain clickable when artwork is unavailable. */ });
+    return link;
+  }
   const formats = { mtg: ['Standard', 'Pioneer', 'Modern', 'Legacy', 'EDH', 'Pauper', 'Vintage', 'Premodern'], pokemon: ['STANDARD', 'EXPANDED', 'GLC', 'CUSTOM'] };
   let period = '3m';
   function filters() {
@@ -110,7 +143,7 @@ const Competitive = (() => {
             && (deck.player || '').toLowerCase().includes(playerQuery) && (deck.archetype || '').toLowerCase().includes(archetypeQuery))) {
             const row = document.createElement('div'); row.className = 'standings-row';
             const label = document.createElement('span'); label.textContent = `#${deck.placing ?? '—'} ${deck.player || '—'} · ${deck.archetype || I18N.t('unknownArchetype')}`; row.append(label);
-            if (deck.entries?.length) row.append(button(I18N.t('openDeck'), () => openDeck(deck)));
+            if (deck.entries?.length) row.append(deckPreview(deck));
             else if (deck.deckUrl) { const link = document.createElement('a'); link.textContent = I18N.t('externalDeck'); link.href = deck.deckUrl; link.target = '_blank'; link.rel = 'noopener noreferrer'; row.append(link); }
             else { const absent = document.createElement('small'); absent.textContent = I18N.t('deckUnavailable'); row.append(absent); }
             list.append(row);
@@ -434,7 +467,9 @@ const Competitive = (() => {
         byId('importStatus').textContent = ''; delete byId('importStatus').dataset.i18n; void openDeck(deck);
       } catch (error) { I18N.bind(byId('importStatus'), error.message); }
     };
-    byId('openDeckSearch').onclick = () => {
+    byId('openDeckSearch').href = gameUrl('card.html', { source: 'file' });
+    byId('openDeckSearch').onclick = event => {
+      event.preventDefault();
       if (!currentDeck) return;
       if (!AppStorage.session.setItem('fileCards', JSON.stringify({ version: 2, entries: currentDeck.entries, fromCompetition: true }))) { I18N.bind(byId('deckCopyStatus'), 'importStorageUnavailable'); return; }
       location.href = gameUrl('card.html', { source: 'file' });
