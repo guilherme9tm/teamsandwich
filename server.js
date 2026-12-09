@@ -113,7 +113,7 @@ function createServer({ apiKey = process.env.TOPDECK_API_KEY, fetchImpl = fetch,
 
 if (require.main === module) {
   const port = Number(process.env.PORT) || 5500;
-  const host = process.env.HOST || '127.0.0.1';
+  const host = process.env.HOST || (process.env.RENDER === 'true' || process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1');
   createServer().listen(port, host, () => console.log(`Team Sandwich: http://${host}:${port}`));
 }
 module.exports = { createServer };

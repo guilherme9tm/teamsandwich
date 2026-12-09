@@ -18,6 +18,10 @@ npm start
 
 Abra `http://127.0.0.1:5500`. `.env` é opcional para iniciar; sem a chave, catálogo, Lands e torneios Pokémon funcionam e Magic competitivo informa a configuração ausente.
 
+`npm start` inicia sem monitorar arquivos e é o comando usado em produção. Para recarga automática no desenvolvimento local, com `.env` criado, use `npm run dev`.
+
+No Render, mantenha o build `npm ci --omit=dev` e o start `npm start`. Configure as variáveis no painel do serviço; não é necessário publicar `.env`. O servidor usa `PORT` fornecido pela plataforma e escuta em `0.0.0.0` quando `RENDER=true` ou `NODE_ENV=production`, salvo um `HOST` explícito.
+
 Variáveis:
 
 | Variável | Padrão | Uso |
