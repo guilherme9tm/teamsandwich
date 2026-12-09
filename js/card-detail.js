@@ -275,6 +275,7 @@ function renderCardDetailView(card) {
 
     </div>
   `;
+  void StorePrices.get(card).then(data => StorePrices.paint(document.getElementById('detailStoreQuotes'), data));
   document.getElementById('detailWishlistAction').append(createWishlistButton(card));
 }
 

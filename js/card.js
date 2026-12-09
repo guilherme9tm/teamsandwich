@@ -97,6 +97,7 @@ let localizationController = null;
 let priceController = null;
 
 async function enrichVisiblePrices(cards) {
+  void StorePrices.enrich(cards);
   priceController?.abort();
   if (CardData.game !== 'pokemon') return;
   const controller = new AbortController(); priceController = controller;

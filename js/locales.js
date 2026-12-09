@@ -341,3 +341,11 @@ for (const [lang, label] of Object.entries({
  fr: 'Prix de r?f?rence {market} converti en CAD au taux du {date}. Ce prix ne vient pas du magasin. Confirmez prix, ?tat, finition et stock en magasin.',
  de: 'Referenzpreis von {market}, in CAD umgerechnet zum Kurs vom {date}. Kein Ladenpreis. Preis, Zustand, Ausf?hrung und Bestand beim H?ndler best?tigen.'
 })) I18N.dict[lang].referencePriceNote = label;
+
+for (const [lang, labels] of Object.entries({
+ en: ['Public store API quotes (limited coverage; excludes shipping/tax). Compare condition and finish; confirm at checkout.', 'In stock', 'Out of stock'],
+ pt: ['Ofertas da API p?blica da loja (cobertura parcial; sem frete/impostos). Compare condi??o e acabamento; confirme no checkout.', 'Em estoque', 'Sem estoque'],
+ fr: ['Offres API publiques (couverture partielle; hors livraison/taxes). Comparez ?tat et finition; confirmez au paiement.', 'En stock', '?puis?'],
+ es: ['Ofertas API p?blicas (cobertura parcial; sin env?o/impuestos). Compara estado y acabado; confirma al pagar.', 'Disponible', 'Agotado'],
+ de: ['?ffentliche Shop-API-Angebote (begrenzte Abdeckung; ohne Versand/Steuern). Zustand und Ausf?hrung vergleichen; beim Kauf best?tigen.', 'Auf Lager', 'Ausverkauft']
+})) Object.assign(I18N.dict[lang], Object.fromEntries(['storeQuoteNote', 'inStock', 'outOfStock'].map((key, index) => [key, labels[index]])));
