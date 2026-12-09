@@ -7,6 +7,7 @@ const TournamentData = require('../js/tournament-data.js');
 const CardPrices = require('../js/prices.js');
 
 async function main() {
+  if (process.argv.includes('--stores')) return require('./check-store-links').checkStoreLinks();
   const context = vm.createContext({ module: { exports: {} } });
   vm.runInContext(fs.readFileSync('js/lands.js', 'utf8'), context);
   const lands = context.module.exports;

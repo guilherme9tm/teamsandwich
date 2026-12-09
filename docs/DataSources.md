@@ -72,3 +72,5 @@ Ausência de preço não vira zero. Cada preço inclui impressão, moeda, acabam
 ## Store directory (2026-12-09)
 
 `data/stores.json` is the source for stores, game-specific search templates and geography. `common.js` loads it asynchronously; catalog loading never depends on this request. Physical and online Canadian stores are grouped separately from reference sources. Missing search templates stay unavailable. Sidebar filters preserve selections even when rows are hidden. Optional `data/store-health.json` disables only game links with confirmed 404/410 statuses. Static hosts must serve the `data` directory.
+
+Run `npm run check:stores` on a periodic external scheduler to regenerate `data/store-health.json`, then publish that file with the static site. The script records HTTP statuses only (HEAD, GET fallback on 405), never parses HTML, and does not treat 429/403/timeouts as a broken link. Frontend disables only confirmed 404/410 links. No scheduled job or deployment is created automatically.
