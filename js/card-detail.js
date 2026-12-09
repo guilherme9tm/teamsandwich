@@ -150,7 +150,7 @@ function renderCardDetailView(card) {
         ? `<div class="detail-stat-pill">${I18N.t('defense')} ${escapeHTML(activeFace.defense)}</div>`
         : ''));
 
-  const majorFormats = card.game === 'pokemon' ? ['standard', 'expanded'] : ['standard', 'pioneer', 'modern', 'commander', 'legacy', 'pauper'];
+  const majorFormats = !['mtg', 'pokemon'].includes(card.game) ? [] : card.game === 'pokemon' ? ['standard', 'expanded'] : ['standard', 'pioneer', 'modern', 'commander', 'legacy', 'pauper'];
   const legalitiesHtml = majorFormats.map(fmt => {
     const rawStatus = card.legalities?.[fmt];
     const status = ['legal', 'banned', 'restricted'].includes(rawStatus) ? rawStatus : 'not_legal';
@@ -177,7 +177,7 @@ function renderCardDetailView(card) {
 
   const rarityClass = ['common', 'uncommon', 'rare', 'mythic', 'special', 'bonus'].includes(card.rarity) ? card.rarity : 'common';
   const rarityKey = `rarity${rarityClass.charAt(0).toUpperCase() + rarityClass.slice(1)}`;
-  const rarityName = card.game === 'pokemon' ? escapeHTML(card.rarity || I18N.t('unavailable'))
+  const rarityName = card.game !== 'mtg' ? escapeHTML(card.rarity || I18N.t('unavailable'))
     : I18N.t(rarityKey);
   const setSvgUri = card.set_uri ? `https://svgs.scryfall.io/sets/${encodeURIComponent(card.set)}.svg` : '';
 

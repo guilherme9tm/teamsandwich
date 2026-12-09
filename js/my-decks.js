@@ -15,7 +15,7 @@
   let readFailed = false;
   const images = new Map();
   const imageRequests = new Map();
-  const gameName = game => game === 'pokemon' ? 'Pokémon TCG' : 'Magic: The Gathering';
+  const gameName = game => ({ mtg: 'Magic: The Gathering', pokemon: 'Pokémon TCG', yugioh: 'Yu-Gi-Oh!', onepiece: 'One Piece' })[game] || game;
 
   function guard() {
     if (DeckAccess.allowed() && DeckAccess.user().id === owner) return true;
@@ -81,7 +81,7 @@
         || !deck.name.trim() || deck.name.length > 100 || !Array.isArray(deck.cards) || deck.cards.length > 1000) throw new Error('invalidStorage');
       ids.add(deck.id);
       if (deck.game === undefined) deck.game = 'mtg';
-      if (!['mtg', 'pokemon'].includes(deck.game)) throw new Error('invalidStorage');
+      if (!['mtg', 'pokemon', 'yugioh', 'onepiece'].includes(deck.game)) throw new Error('invalidStorage');
       const cardIds = new Set();
       for (const card of deck.cards) {
         if (!card || typeof card.id !== 'string' || cardIds.has(card.id) || typeof card.name !== 'string'

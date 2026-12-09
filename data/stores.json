@@ -17,7 +17,8 @@
     ],
     "searchUrlTemplate": {
       "mtg": "https://facetofacegames.com/search?q={query}",
-      "pokemon": "https://facetofacegames.com/search?q={query}"
+      "pokemon": "https://facetofacegames.com/search?q={query}",
+      "yugioh": "https://facetofacegames.com/search?q={query}"
     },
     "logo": "https://facetofacegames.com/cdn/shop/files/wide-f2f-EN-white-logo.png?v=1784296074&width=255",
     "active": true,
@@ -37,7 +38,8 @@
     ],
     "searchUrlTemplate": {
       "mtg": "https://levalet.crystalcommerce.com/products/search?q={query}&c=1",
-      "pokemon": "https://levalet.crystalcommerce.com/products/search?q={query}&c=1"
+      "pokemon": "https://levalet.crystalcommerce.com/products/search?q={query}&c=1",
+      "yugioh": "https://levalet.crystalcommerce.com/products/search?q={query}&c=1"
     },
     "logo": "https://cc-client-assets.nyc3.cdn.digitaloceanspaces.com/store/levalet/13b0d4f01acb11e9a8aac9b93f52c525/large/logolevalet.png",
     "active": true,
@@ -94,7 +96,8 @@
     ],
     "searchUrlTemplate": {
       "mtg": "https://www.gamekeeperonline.com/products/search?q={query}",
-      "pokemon": "https://www.gamekeeperonline.com/products/search?q={query}"
+      "pokemon": "https://www.gamekeeperonline.com/products/search?q={query}",
+      "yugioh": "https://www.gamekeeperonline.com/products/search?q={query}"
     },
     "logo": "https://cc-client-assets.nyc3.cdn.digitaloceanspaces.com/photo/gamekeeperonline/file/768163/logo-2017.png?1508604932",
     "active": true,
@@ -114,7 +117,8 @@
     ],
     "searchUrlTemplate": {
       "mtg": "https://www.expeditionjeux.com/products/search?q={query}",
-      "pokemon": "https://www.expeditionjeux.com/products/search?q={query}"
+      "pokemon": "https://www.expeditionjeux.com/products/search?q={query}",
+      "yugioh": "https://www.expeditionjeux.com/products/search?q={query}"
     },
     "logo": "https://cc-client-assets.nyc3.cdn.digitaloceanspaces.com/store/expeditionjeux/26105d544a1449c7b3d28a192b99b961/large/expedition_logo_long.png",
     "active": true,
@@ -209,7 +213,8 @@
     ],
     "searchUrlTemplate": {
       "mtg": "https://www.threekingsloot.com/products/search?q={query}",
-      "pokemon": "https://www.threekingsloot.com/products/search?q={query}"
+      "pokemon": "https://www.threekingsloot.com/products/search?q={query}",
+      "yugioh": "https://www.threekingsloot.com/products/search?q={query}"
     },
     "logo": "https://bluedefault.crystalcommerce.com/themes/clients/threekingsloot/assets/img/logo.png?1415786210",
     "active": true,
@@ -286,7 +291,8 @@
     ],
     "searchUrlTemplate": {
       "mtg": null,
-      "pokemon": null
+      "pokemon": null,
+      "yugioh": null
     },
     "logo": null,
     "active": true,
@@ -306,7 +312,8 @@
     ],
     "searchUrlTemplate": {
       "mtg": "https://www.cartamagica.com/search?q={query}",
-      "pokemon": "https://www.cartamagica.com/search?q={query}"
+      "pokemon": "https://www.cartamagica.com/search?q={query}",
+      "yugioh": "https://www.cartamagica.com/search?q={query}"
     },
     "logo": null,
     "active": true,
@@ -326,7 +333,8 @@
     ],
     "searchUrlTemplate": {
       "mtg": "https://cardbrawlers.com/search?q={query}",
-      "pokemon": "https://cardbrawlers.com/search?q={query}"
+      "pokemon": "https://cardbrawlers.com/search?q={query}",
+      "yugioh": "https://cardbrawlers.com/search?q={query}"
     },
     "logo": null,
     "active": true,
@@ -365,11 +373,14 @@
     "games": [
       "mtg",
       "pokemon",
-      "yugioh"
+      "yugioh",
+      "onepiece"
     ],
     "searchUrlTemplate": {
       "mtg": "https://store.401games.ca/search?q={query}",
-      "pokemon": "https://store.401games.ca/search?q={query}"
+      "pokemon": "https://store.401games.ca/search?q={query}",
+      "yugioh": "https://store.401games.ca/search?q={query}",
+      "onepiece": "https://store.401games.ca/search?q={query}"
     },
     "logo": null,
     "active": true,
@@ -408,7 +419,8 @@
     ],
     "searchUrlTemplate": {
       "mtg": null,
-      "pokemon": null
+      "pokemon": null,
+      "yugioh": null
     },
     "logo": null,
     "active": true,
@@ -447,7 +459,8 @@
     ],
     "searchUrlTemplate": {
       "mtg": null,
-      "pokemon": null
+      "pokemon": null,
+      "yugioh": null
     },
     "logo": null,
     "active": true,
@@ -539,7 +552,8 @@
     ],
     "searchUrlTemplate": {
       "mtg": "https://www.omggames.ca/search?q={query}",
-      "pokemon": "https://www.omggames.ca/search?q={query}"
+      "pokemon": "https://www.omggames.ca/search?q={query}",
+      "yugioh": "https://www.omggames.ca/search?q={query}"
     },
     "logo": null,
     "active": true,
@@ -559,7 +573,8 @@
     ],
     "searchUrlTemplate": {
       "mtg": "https://locallegendscardsncollectibles.com/search?q={query}",
-      "pokemon": "https://locallegendscardsncollectibles.com/search?q={query}"
+      "pokemon": "https://locallegendscardsncollectibles.com/search?q={query}",
+      "yugioh": "https://locallegendscardsncollectibles.com/search?q={query}"
     },
     "logo": null,
     "active": true,
@@ -596,7 +611,8 @@
     ],
     "searchUrlTemplate": {
       "mtg": "https://canadacardworld.com/search?q={query}",
-      "pokemon": "https://canadacardworld.com/search?q={query}"
+      "pokemon": "https://canadacardworld.com/search?q={query}",
+      "yugioh": "https://canadacardworld.com/search?q={query}"
     },
     "logo": null,
     "active": true,
@@ -616,7 +632,8 @@
     ],
     "searchUrlTemplate": {
       "mtg": "https://zephyrepic.com/search?q={query}",
-      "pokemon": "https://zephyrepic.com/search?q={query}"
+      "pokemon": "https://zephyrepic.com/search?q={query}",
+      "yugioh": "https://zephyrepic.com/search?q={query}"
     },
     "logo": null,
     "active": true,
@@ -734,7 +751,8 @@
     ],
     "searchUrlTemplate": {
       "mtg": "https://sentryboxcards.com/search?q={query}",
-      "pokemon": "https://sentryboxcards.com/search?q={query}"
+      "pokemon": "https://sentryboxcards.com/search?q={query}",
+      "yugioh": "https://sentryboxcards.com/search?q={query}"
     },
     "logo": null,
     "active": true,
@@ -773,7 +791,8 @@
     ],
     "searchUrlTemplate": {
       "mtg": null,
-      "pokemon": null
+      "pokemon": null,
+      "yugioh": null
     },
     "logo": null,
     "active": true,

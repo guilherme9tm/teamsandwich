@@ -264,6 +264,10 @@ async function loadHeroCards() {
       const result = await CardData.provider().search({ set: collection.code, query: 'r:mythic game:paper' });
       cards = result.cards.slice(0, 5);
       if (!cards.length) cards = (await CardData.provider().search({ set: collection.code, query: 'game:paper' })).cards.slice(0, 5);
+    } else if (CardData.game !== 'pokemon') {
+      const set = (await homeSets())[0];
+      cards = set ? (await CardData.provider().search({ set: set.code })).cards.slice(0, 5) : [];
+      heading.hidden = true;
     } else {
       cards = await Promise.all(['Pikachu', 'Charizard', 'Eevee', 'Mewtwo', 'Blastoise'].map(name => CardData.provider().named(name)));
       heading.hidden = true;
@@ -277,7 +281,7 @@ async function loadHeroCards() {
       const frame = document.createElement('div'); frame.className = 'hero-card-back';
       const fallback = document.createElement('span'); I18N.bind(fallback, 'loadingImage'); frame.append(fallback);
       const url = card.images.normal || card.images.small;
-      if (url && /^https:\/\//i.test(url)) {
+      if (url && /^(?:https:\/\/|assets\/images\/)/i.test(url)) {
         const img = document.createElement('img'); img.alt = card.name; img.width = 488; img.height = 680; img.decoding = 'async';
         img.onload = () => frame.classList.add('has-image');
         img.onerror = () => { img.remove(); frame.classList.remove('has-image'); I18N.bind(fallback, 'imageUnavailable'); };
@@ -314,7 +318,7 @@ async function loadPopularSets() {
         const symbol = createSetSymbol(set);
         const info = document.createElement('div'); info.className = 'popular-set-info';
         const title = document.createElement('h4'); title.textContent = set.name;
-        const detail = document.createElement('p'); detail.textContent = [year, `${set.card_count} ${I18N.t('catalogCardCount')}`].filter(Boolean).join(' · ');
+        const detail = document.createElement('p'); detail.textContent = [year, set.card_count == null ? '' : `${set.card_count} ${I18N.t('catalogCardCount')}`].filter(Boolean).join(' · ');
         info.append(title, detail); link.append(symbol, info); grid.append(link);
       });
     } else {
@@ -348,3 +352,5 @@ document.addEventListener("DOMContentLoaded", () => {
   void loadHeroCards();
 });
 
+
+window.addEventListener('storesChanged', renderHomeStores);

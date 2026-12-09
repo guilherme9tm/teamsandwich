@@ -16,7 +16,7 @@ let pendingSearchReset = false;
 let loadingAll = false;
 let searchController = new AbortController();
 const importMode = searchParams.get('source') === 'file';
-const pokemonSetDirectory = CardData.game === 'pokemon' && !importMode && !['name', 'set', 'category'].some(key => searchParams.get(key));
+const pokemonSetDirectory = CardData.game !== 'mtg' && !importMode && !['name', 'set', 'category'].some(key => searchParams.get(key));
 
 function hasMoreMain() {
   return importMode ? mainOffset < mainEntries.length : nextRemotePage !== null;
@@ -47,7 +47,7 @@ function renderLoadControls() {
     element.onclick = action;
     controls.appendChild(element);
   }
-  if (hasMoreMain() && !loadingAll) button(I18N.t('loadAll'), loadAllCards);
+  if (hasMoreMain() && !loadingAll && !loadError) button(I18N.t('loadAll'), loadAllCards);
   if (loadingAll) {
     const stop = document.createElement('button'); stop.textContent = I18N.t('stopLoading'); stop.onclick = () => { loadingAll = false; searchController.abort(); }; controls.append(stop);
   }
@@ -175,7 +175,7 @@ async function initPokemonSets() {
     location.href = url.href;
   };
   setLabel.append(setText, setSelect); controls.append(setLabel);
-  if (!pokemonSetDirectory) {
+  if (!pokemonSetDirectory && CardData.game === 'pokemon') {
     const typeLabel = document.createElement('label');
     const typeText = document.createElement('span');
     typeText.dataset.i18n = 'filterByType'; typeText.textContent = I18N.t('filterByType');
@@ -273,7 +273,7 @@ async function initSearch() {
     } catch (error) { loadError = error; renderLoadControls(); return; }
   }
   if (typeof Lands !== 'undefined') Lands.init();
-  if (CardData.game === 'pokemon') {
+  if (CardData.game !== 'mtg') {
     document.querySelectorAll('.filter-dropdown:not(:first-child), .filters-mobile-btn').forEach(element => { element.hidden = true; });
     if (!importMode) await initPokemonSets();
   }

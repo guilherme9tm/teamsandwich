@@ -29,7 +29,7 @@
   function render() {
     if (!guard()) return;
     const filtered = library.items.filter(item => $('wishlistGame').value === 'all' || item.game === $('wishlistGame').value);
-    document.querySelector('[data-i18n="wishlistBrowse"]').href = `card.html?game=${$('wishlistGame').value === 'pokemon' ? 'pokemon' : 'mtg'}`;
+    document.querySelector('[data-i18n="wishlistBrowse"]').href = `card.html?game=${['mtg', 'pokemon', 'yugioh', 'onepiece'].includes($('wishlistGame').value) ? $('wishlistGame').value : 'mtg'}`;
     page = Math.max(0, Math.min(page, Math.ceil(filtered.length / 20) - 1));
     $('wishlistCards').replaceChildren();
     I18N.bind($('wishlistCount'), 'wishlistCount', { count: filtered.length });

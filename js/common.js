@@ -37,7 +37,7 @@ function initGameNavigation() {
   group.className = 'game-selector';
   group.setAttribute('role', 'group');
   group.dataset.i18nAria = 'game';
-  for (const [game, label] of [['mtg', 'Magic: The Gathering'], ['pokemon', 'Pokémon TCG']]) {
+  for (const [game, label] of [['mtg', 'Magic: The Gathering'], ['pokemon', 'Pokémon TCG'], ['yugioh', 'Yu-Gi-Oh!'], ['onepiece', 'One Piece']]) {
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = label;
@@ -57,6 +57,7 @@ function initGameNavigation() {
   nav.className = 'catalog-nav';
   nav.dataset.i18nAria = 'navigation';
   nav.innerHTML = `<div class="catalog-nav-links"><a href="${gameUrl('index.html')}" data-i18n="home"></a><a href="${gameUrl('card.html')}" data-i18n="catalog"></a>${CardData.game === 'mtg' ? '<a href="card.html?view=lands" data-i18n="lands">Lands</a>' : ''}<a href="${gameUrl('competitive.html')}" data-i18n="competitive"></a></div><span class="card-language-note" data-i18n="cardLanguage"></span>`;
+  if (!['mtg', 'pokemon'].includes(CardData.game)) nav.querySelector('[data-i18n=competitive]')?.remove();
   const page = window.location.pathname.split('/').pop() || 'index.html';
   const isLands = new URLSearchParams(window.location.search).get('view') === 'lands';
   nav.querySelectorAll('a').forEach(link => {
@@ -67,7 +68,7 @@ function initGameNavigation() {
   });
   header.after(nav);
 
-  if (CardData.game === 'pokemon') {
+  if (CardData.game !== 'mtg') {
     document.getElementById('sectionFormats')?.setAttribute('hidden', '');
     document.querySelectorAll('.hero-badge span').forEach(label => { label.textContent = 'POKÉMON TCG'; });
   }

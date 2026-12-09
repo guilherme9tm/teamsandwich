@@ -14,7 +14,7 @@
       if (!item || !text(item.id, 100) || ids.has(item.id) || !text(item.name, kind === 'decks' ? 100 : 200)) throw new Error('libraryInvalidData');
       ids.add(item.id);
       if (item.game === undefined && kind === 'decks') item.game = 'mtg';
-      if (!['mtg', 'pokemon'].includes(item.game)) throw new Error('libraryInvalidData');
+      if (!['mtg', 'pokemon', 'yugioh', 'onepiece'].includes(item.game)) throw new Error('libraryInvalidData');
       if (kind === 'decks') {
         if (!Array.isArray(item.cards) || item.cards.length > 1000) throw new Error('libraryInvalidData');
         const cardIds = new Set();
