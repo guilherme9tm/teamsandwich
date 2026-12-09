@@ -49,7 +49,8 @@ const CardPrices = (() => {
   function main(card) {
     const prices = entries(card);
     return prices.find(price => price.currency === 'CAD' && price.variant === 'normal')
-      || prices.find(price => price.currency === 'USD' && price.variant === 'normal') || null;
+      || prices.find(price => price.currency === 'USD' && price.variant === 'normal')
+      || prices.find(price => price.currency === 'EUR' && price.variant === 'normal') || null;
   }
   function toCAD(price) {
     if (!price || !Number.isFinite(price.value) || price.value < 0) return null;
@@ -64,7 +65,11 @@ const CardPrices = (() => {
     const converted = toCAD(price);
     return converted ? new Intl.NumberFormat(lang, { style: 'currency', currency: 'CAD', currencyDisplay: 'code' }).format(converted.value) : null;
   }
-  return { entries, main, format, toCAD, loadRates, get rateDate() { return validRates(rates) ? rates.date : null; } };
+  function referenceNote(card) {
+    const markets = [...new Set(entries(card).map(price => price.market))].join('/') || 'TCGplayer/Cardmarket';
+    return I18N.t('referencePriceNote').replace('{market}', markets).replace('{date}', validRates(rates) ? rates.date : I18N.t('exchangeRateUnavailable'));
+  }
+  return { referenceNote, entries, main, format, toCAD, loadRates, get rateDate() { return validRates(rates) ? rates.date : null; } };
 })();
 if (typeof module !== 'undefined') module.exports = CardPrices;
 if (typeof window !== 'undefined') {

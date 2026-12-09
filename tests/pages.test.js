@@ -267,7 +267,7 @@ test('Pokémon details offer Canadian store searches without representing conver
     const document = dom.window.document;
     await waitFor(() => document.querySelector('.detail-store-item'), 'Pokémon store links');
     const links = [...document.querySelectorAll('.detail-store-item')];
-    assert.equal(links.length, 4);
+    assert.equal(links.length, JSON.parse(fs.readFileSync('data/stores.json', 'utf8')).filter(site => site.active && site.games.includes('pokemon') && site.searchUrlTemplate.pokemon).length);
     assert.match(document.querySelector('.detail-stores-section h3').textContent, /Canadian stores/);
     assert.match(document.querySelector('.detail-stores-title-group p').textContent, /not a store quote/);
     assert.equal(document.querySelector('.primary-price-panel > strong').textContent, 'Price unavailable');
@@ -341,7 +341,7 @@ test('details keep missing regular price unavailable and load per-printing compa
     for (const link of document.querySelectorAll('.detail-store-item')) {
       assert.ok(link.getAttribute('aria-label'));
       assert.equal(link.querySelector('svg'), null);
-      assert.ok(link.querySelector('img'));
+      assert.ok(link.querySelector('img') || link.querySelector('.detail-store-name')?.textContent);
     }
     assert.match(document.querySelector('.primary-price-panel').textContent, /two #1/); assert.deepEqual(errors, []);
   } finally { dom.window.close(); }

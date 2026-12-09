@@ -41,3 +41,9 @@ test('concurrent currency requests share a download and retain valid rates on a 
   await prices.loadRates(async () => { throw new Error('offline'); });
   assert.equal(prices.toCAD({ value: 10, currency: 'USD' }).value, 14);
 });
+
+test('a missing selected-printing regular price never borrows a foil price', () => {
+  const prices = require('../js/prices.js');
+  assert.equal(prices.main({ id: 'selected', prices: { usd_foil: '99' } }), null);
+  assert.deepEqual(prices.entries({ id: 'selected', metadata: { priceRecords: [{ printingId: 'other', currency: 'USD', variant: 'foil', value: 99 }] } }), []);
+});

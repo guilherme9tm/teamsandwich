@@ -47,6 +47,8 @@ function renderCardElement(cardData, selected = getSelected(false)) {
         <button type="button" class="toggle-btn" onclick="toggleCard(this)" aria-expanded="false" data-i18n-aria="quickPreviewTooltip" data-i18n-title="quickPreviewTooltip" aria-label="${I18N.t('quickPreviewTooltip')}" title="${I18N.t('quickPreviewTooltip')}">${STORE_ACTION_SVG}</button>
       </div>
     </div>
+    <small class="reference-price-note">${escapeHTML(CardPrices.referenceNote(cardData))}</small>
+    <div class="store-quotes"></div>
     <div class="card-feedback"></div>
     </div>
   `;
@@ -331,7 +333,7 @@ function renderPagination() {
 }
 
 function getCardPrice(card) {
-  return parseFloat(card.prices?.usd) || parseFloat(card.prices?.usd_foil) || 0;
+  return CardPrices.toCAD(CardPrices.main(card))?.value ?? null;
 }
 
 function getCardColors(card) {

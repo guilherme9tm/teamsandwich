@@ -333,3 +333,11 @@ for (const [lang, labels] of Object.entries({
  fr: ['Filtrage/tri des cartes charg?es :', 'total inconnu', 'Tout charger', 'Arr?ter'],
  de: ['Nur geladene Karten filtern/sortieren:', 'Gesamtzahl unbekannt', 'Alle laden', 'Laden stoppen']
 })) Object.assign(I18N.dict[lang], Object.fromEntries(['filtersLoadedOnly', 'unknownTotal', 'loadAll', 'stopLoading'].map((key, index) => [key, labels[index]])));
+
+for (const [lang, label] of Object.entries({
+ en: 'Reference price from {market}, converted to CAD using exchange rates dated {date}. This is not a store price. Confirm price, condition, finish and stock with the store.',
+ pt: 'Pre?o de refer?ncia {market} convertido para CAD em {date} ? n?o ? o pre?o da loja. Confirme pre?o, condi??o, acabamento e estoque na loja.',
+ es: 'Precio de referencia {market} convertido a CAD con cambio del {date}. No es el precio de la tienda. Confirma precio, condici?n, acabado y existencias.',
+ fr: 'Prix de r?f?rence {market} converti en CAD au taux du {date}. Ce prix ne vient pas du magasin. Confirmez prix, ?tat, finition et stock en magasin.',
+ de: 'Referenzpreis von {market}, in CAD umgerechnet zum Kurs vom {date}. Kein Ladenpreis. Preis, Zustand, Ausf?hrung und Bestand beim H?ndler best?tigen.'
+})) I18N.dict[lang].referencePriceNote = label;
