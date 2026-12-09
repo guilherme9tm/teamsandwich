@@ -74,3 +74,45 @@ test('headline price is the lowest confirmed CAD offer in stock among selected s
   selected = []; assert.equal(context.prices.main(card), null);
   assert.equal(context.prices.main({ prices: { usd: '100' } }), null);
 });
+
+test('Shopify predictive variants supply real decimal CAD quotes without requesting the throttled product endpoint', async () => {
+  const calls = [];
+  const item = { title: 'Lightning Bolt [Magic 2010] 146', type: 'MTG Single', handle: 'bolt', available: true, price_min: '1.25', price_max: '2.50', variants: [] };
+  const prices = createStorePrices({ stores: [{ ...stores[0], id: '401games' }], fetchImpl: async url => {
+    calls.push(url);
+    if (url.endsWith('/cart.js')) return Response.json({ currency: 'CAD' });
+    assert.ok(!url.includes('/products/'), 'No product detail request');
+    const q = new URL(url).searchParams.get('q');
+    const variants = q.endsWith(' NM') ? [{ id: 1, title: 'NM', price: '2.50', available: true }]
+      : q.endsWith(' MP') ? [{ id: 2, title: 'MP', price: '1.25', available: false }]
+        : q.endsWith(' HP') ? [{ id: 3, title: 'HP', price: '0.001', available: true }] : [];
+    return Response.json({ resources: { results: { products: [{ ...item, variants }] } } });
+  } });
+  const result = await prices(card);
+  assert.deepEqual(result.offers.map(offer => [offer.price, offer.available]), [[2.5, true], [1.25, false]]);
+  assert.match(result.offers[0].url, /\?variant=1$/);
+  const count = calls.length; await prices(card); assert.equal(calls.length, count);
+});
+
+test('a later predictive rate limit does not discard a price already confirmed in stock', async () => {
+  const item = { title: 'Lightning Bolt [Magic 2010] 146', type: 'MTG Single', handle: 'bolt', available: true, price_min: '1.25', price_max: '2.50', variants: [] };
+  const prices = createStorePrices({ stores: [{ ...stores[0], id: '401games' }], fetchImpl: async url => {
+    if (url.endsWith('/cart.js')) return Response.json({ currency: 'CAD' });
+    const q = new URL(url).searchParams.get('q');
+    if (q.endsWith(' LP')) return Response.json({}, { status: 429, headers: { 'Retry-After': '60' } });
+    return Response.json({ resources: { results: { products: [{ ...item, variants: q.endsWith(' NM') ? [{ id: 1, title: 'NM', price: '2.50', available: true }] : [] }] } } });
+  } });
+  assert.equal((await prices(card)).offers[0].price, 2.5);
+});
+
+test('uniform-price predictive products need no condition probe and still require CAD and explicit stock', async () => {
+  let calls = 0;
+  const prices = createStorePrices({ stores: [{ ...stores[0], id: '401games' }], fetchImpl: async url => {
+    calls++;
+    if (url.endsWith('/cart.js')) return Response.json({ currency: 'CAD' });
+    return Response.json({ resources: { results: { products: [{ title: 'Lightning Bolt [Magic 2010] 146', type: 'MTG Single', handle: 'bolt', available: true, price_min: '0.99', price_max: '0.99', variants: [] }] } } });
+  } });
+  const result = await prices(card);
+  assert.equal(result.offers[0].price, 0.99); assert.equal(result.offers[0].available, true);
+  assert.equal(calls, 2);
+});
