@@ -37,12 +37,20 @@ const PokemonCards = (() => {
     if (Array.isArray(persisted)) for (const stored of persisted.slice(-100)) {
       if (Array.isArray(stored) && typeof stored[0] === 'string' && stored[1]?.expires > Date.now()) cache.set(stored[0], stored[1]);
     }
+    let pocketCache = typeof AppStorage !== 'undefined' ? AppStorage.session.readJSON('tcgdexPocketSets', null) : null;
+    let pocketPending = null;
     async function pocketSets() {
-      const series = await request('/series/tcgp');
-      if (!Array.isArray(series.sets)) throw new CardData.DataError('invalidResponse', 502);
-      return new Set(series.sets.map(set => set.id));
+      if (pocketCache?.expires > Date.now() && Array.isArray(pocketCache.ids)) return new Set(pocketCache.ids);
+      if (!pocketPending) pocketPending = (async () => {
+        const series = await request('/series/tcgp', { ttl: 3600000 });
+        if (!Array.isArray(series.sets) || series.sets.some(set => typeof set.id !== 'string')) throw new CardData.DataError('invalidResponse', 502);
+        pocketCache = { ids: series.sets.map(set => set.id), expires: Date.now() + 3600000 };
+        if (typeof AppStorage !== 'undefined') AppStorage.session.setItem('tcgdexPocketSets', JSON.stringify(pocketCache));
+        return new Set(pocketCache.ids);
+      })().finally(() => { pocketPending = null; });
+      return pocketPending;
     }
-    async function request(path, { signal } = {}) {
+    async function request(path, { signal, ttl = 300000 } = {}) {
       if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
       const cached = cache.get(path);
       if (cached?.expires > Date.now()) return cached.data;
@@ -61,7 +69,7 @@ const PokemonCards = (() => {
           if (!data || typeof data !== 'object') throw new CardData.DataError('invalidResponse', 502);
           if (!Array.isArray(data)) data._retrievedAt = new Date().toISOString();
           if (cache.size >= 100) cache.delete(cache.keys().next().value);
-          cache.set(path, { data, expires: Date.now() + 300000 });
+          cache.set(path, { data, expires: Date.now() + ttl });
           const snapshot = JSON.stringify([...cache]);
           if (snapshot.length <= 1000000 && typeof AppStorage !== 'undefined') AppStorage.session.setItem('tcgdexCache', snapshot);
           return data;
@@ -76,7 +84,7 @@ const PokemonCards = (() => {
     async function search({ query, set, category, page = 1, perPage = 30, signal } = {}) {
       const excluded = await pocketSets();
       const params = new URLSearchParams({ 'pagination:page': page, 'pagination:itemsPerPage': perPage });
-      if (query) params.set('name', query);
+      if (query) params.set('name', CardData.normalizeQuery(query));
       if (set) params.set('set.id', `eq:${set}`);
       if (category) params.set('category', `eq:${category}`);
       const data = await request(`/cards?${params}`, { signal });
@@ -111,11 +119,17 @@ const PokemonCards = (() => {
       async autocomplete(query, options) { return [...new Set((await search({ query, ...options })).cards.map(card => card.name))].slice(0, 8); },
       async collection(entries, options) {
         if (entries.length > 75) throw new CardData.DataError('invalidQuery', 400);
-        const results = [];
-        for (const entry of entries) {
-          try { results.push(entry.set && entry.number ? await externalPrinting(entry, options) : await named(entry.name, options)); }
-          catch (error) { if (error.status !== 404) throw error; results.push(null); }
+        const results = new Array(entries.length);
+        let next = 0;
+        async function worker() {
+          while (next < entries.length) {
+            if (options?.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
+            const index = next++; const entry = entries[index];
+            try { results[index] = entry.set && entry.number ? await externalPrinting(entry, options) : await named(entry.name, options); }
+            catch (error) { if (error.status !== 404) throw error; results[index] = null; }
+          }
         }
+        await Promise.all([worker(), worker()]);
         return results;
       },
       async arts(card, page, options) {

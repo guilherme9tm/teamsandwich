@@ -40,3 +40,15 @@ test('game selection remains exclusive and Magic stays the default', () => {
   assert.equal(CardData.game, 'mtg'); CardData.selectGame('pokemon'); assert.equal(CardData.provider().id, 'pokemon');
   CardData.selectGame('mtg'); assert.equal(CardData.provider().id, 'mtg');
 });
+
+test('Pocket directory is shared across parallel collection workers and output keeps input order', async () => {
+  let seriesCalls = 0;
+  const provider = PokemonCards.createProvider({ fetchImpl: async url => {
+    if (url.includes('/series/')) { seriesCalls++; return Response.json({ sets: [] }); }
+    if (url.includes('/cards?')) { const name = new URL(url).searchParams.get('name').replace('eq:', ''); return Response.json([{ id: `set-${name}`, name }]); }
+    const id = url.split('/').at(-1); return Response.json({ id, name: id.slice(4), category: 'Pokemon' });
+  } });
+  const result = await provider.collection([{ name: 'One' }, { name: 'Two' }, { name: 'Three' }]);
+  assert.deepEqual(result.map(card => card.name), ['One', 'Two', 'Three']);
+  await provider.search({ query: 'Four' }); assert.equal(seriesCalls, 1);
+});
