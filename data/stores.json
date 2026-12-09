@@ -1,0 +1,938 @@
+[
+  {
+    "id": "facetoface",
+    "name": "Face to Face Games",
+    "city": "Toronto",
+    "province": "ON",
+    "locations": [
+      "Toronto",
+      "Montreal",
+      "Calgary"
+    ],
+    "type": "fisica",
+    "games": [
+      "mtg",
+      "pokemon",
+      "yugioh"
+    ],
+    "searchUrlTemplate": {
+      "mtg": "https://facetofacegames.com/search?q={query}",
+      "pokemon": "https://facetofacegames.com/search?q={query}"
+    },
+    "logo": "https://facetofacegames.com/cdn/shop/files/wide-f2f-EN-white-logo.png?v=1784296074&width=255",
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "levalet",
+    "name": "Le Valet d'Coeur",
+    "city": "Montreal",
+    "province": "QC",
+    "type": "fisica",
+    "games": [
+      "mtg",
+      "pokemon",
+      "yugioh"
+    ],
+    "searchUrlTemplate": {
+      "mtg": "https://levalet.crystalcommerce.com/products/search?q={query}&c=1",
+      "pokemon": "https://levalet.crystalcommerce.com/products/search?q={query}&c=1"
+    },
+    "logo": "https://cc-client-assets.nyc3.cdn.digitaloceanspaces.com/store/levalet/13b0d4f01acb11e9a8aac9b93f52c525/large/logolevalet.png",
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "secretdesk",
+    "name": "Secret Desk",
+    "city": "Montreal",
+    "province": "QC",
+    "type": "fisica",
+    "games": [
+      "mtg",
+      "pokemon"
+    ],
+    "searchUrlTemplate": {
+      "mtg": "https://www.lesecretdeskorrigans.com/products/search?q={query}",
+      "pokemon": "https://www.lesecretdeskorrigans.com/products/search?q={query}"
+    },
+    "logo": "https://cc-client-assets.nyc3.cdn.digitaloceanspaces.com/store/lesecretdeskorrigans/d6c705a0588d40bcad29108b0f9fda1b/medium/logolesecretfavi.png",
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "cardhoarder",
+    "name": "Cardhoarder",
+    "city": null,
+    "province": null,
+    "type": "online",
+    "games": [
+      "mtg"
+    ],
+    "searchUrlTemplate": {
+      "mtg": "https://www.cardhoarder.com/cards?cardname={query}",
+      "pokemon": null
+    },
+    "logo": "https://cdn.shopify.com/s/files/1/1781/6359/files/nav-logo.png?height=628&pad_color=fff&v=1613525588&width=1200",
+    "active": true,
+    "category": "reference",
+    "canadianPokemon": false
+  },
+  {
+    "id": "gamekeeper",
+    "name": "Gamekeeper",
+    "city": "Montreal",
+    "province": "QC",
+    "type": "fisica",
+    "games": [
+      "mtg",
+      "pokemon",
+      "yugioh"
+    ],
+    "searchUrlTemplate": {
+      "mtg": "https://www.gamekeeperonline.com/products/search?q={query}",
+      "pokemon": "https://www.gamekeeperonline.com/products/search?q={query}"
+    },
+    "logo": "https://cc-client-assets.nyc3.cdn.digitaloceanspaces.com/photo/gamekeeperonline/file/768163/logo-2017.png?1508604932",
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "expedition",
+    "name": "Expedition",
+    "city": "Montreal",
+    "province": "QC",
+    "type": "fisica",
+    "games": [
+      "mtg",
+      "pokemon",
+      "yugioh"
+    ],
+    "searchUrlTemplate": {
+      "mtg": "https://www.expeditionjeux.com/products/search?q={query}",
+      "pokemon": "https://www.expeditionjeux.com/products/search?q={query}"
+    },
+    "logo": "https://cc-client-assets.nyc3.cdn.digitaloceanspaces.com/store/expeditionjeux/26105d544a1449c7b3d28a192b99b961/large/expedition_logo_long.png",
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "tcgplayer",
+    "name": "TCGPlayer",
+    "city": null,
+    "province": null,
+    "type": "marketplace",
+    "games": [
+      "mtg",
+      "pokemon"
+    ],
+    "searchUrlTemplate": {
+      "mtg": "https://www.tcgplayer.com/search/magic/product?q={query}",
+      "pokemon": "https://www.tcgplayer.com/search/pokemon/product?q={query}"
+    },
+    "logo": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRwc05VHb_4Y30nHRhc-thfIAdqVAN19LqSgQ&s",
+    "active": true,
+    "category": "reference",
+    "canadianPokemon": false
+  },
+  {
+    "id": "mtgtop8",
+    "name": "MTGTop8",
+    "city": null,
+    "province": null,
+    "type": "metagame",
+    "games": [
+      "mtg"
+    ],
+    "searchUrlTemplate": {
+      "mtg": "https://www.mtgtop8.com/search.php?cards={query}",
+      "pokemon": null
+    },
+    "logo": "https://mtgtop8.com/graph/title.png",
+    "active": true,
+    "category": "reference",
+    "canadianPokemon": false
+  },
+  {
+    "id": "silvergoblin",
+    "name": "Silver Goblin",
+    "city": "Montreal",
+    "province": "QC",
+    "type": "fisica",
+    "games": [
+      "mtg",
+      "pokemon"
+    ],
+    "searchUrlTemplate": {
+      "mtg": "https://silvergoblin.cards/search?q={query}&options%5Bprefix%5D=last",
+      "pokemon": "https://silvergoblin.cards/search?q={query}&options%5Bprefix%5D=last"
+    },
+    "logo": "https://silvergoblin.cards/cdn/shop/files/Homepage_logo_5f1b015e-ccda-4e73-8c97-9259e49ab786.png?v=1741746772&width=1500",
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "altf4",
+    "name": "Alt F4",
+    "city": "Montreal",
+    "province": "QC",
+    "type": "fisica",
+    "games": [
+      "mtg",
+      "pokemon"
+    ],
+    "searchUrlTemplate": {
+      "mtg": "https://altf4online.com/search?options%5Bprefix%5D=last&q={query}",
+      "pokemon": "https://altf4online.com/search?options%5Bprefix%5D=last&q={query}"
+    },
+    "logo": "https://altf4online.com/cdn/shop/files/altf4_altf4-logo-color-web.png?v=1734379537&width=270",
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "threekings",
+    "name": "Three Kings Loot",
+    "city": "Montreal",
+    "province": "QC",
+    "type": "fisica",
+    "games": [
+      "mtg",
+      "pokemon",
+      "yugioh"
+    ],
+    "searchUrlTemplate": {
+      "mtg": "https://www.threekingsloot.com/products/search?q={query}",
+      "pokemon": "https://www.threekingsloot.com/products/search?q={query}"
+    },
+    "logo": "https://bluedefault.crystalcommerce.com/themes/clients/threekingsloot/assets/img/logo.png?1415786210",
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "mythicstore",
+    "name": "Boutique Mythic",
+    "city": null,
+    "province": "QC",
+    "type": "fisica",
+    "games": [
+      "mtg",
+      "pokemon"
+    ],
+    "searchUrlTemplate": {
+      "mtg": "https://themythicstore.com/a/search?q={query}",
+      "pokemon": "https://themythicstore.com/a/search?q={query}"
+    },
+    "logo": "https://cdn.shopify.com/s/files/1/0360/6895/0061/files/Social_Media_Share_TMS.png?v=1714682307",
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "wizardtower",
+    "name": "Wizard Tower",
+    "city": "Ottawa",
+    "province": "ON",
+    "type": "fisica",
+    "games": [
+      "mtg",
+      "pokemon"
+    ],
+    "searchUrlTemplate": {
+      "mtg": "https://store.wizardtower.com/search?q={query}&options%5Bprefix%5D=last",
+      "pokemon": "https://store.wizardtower.com/search?q={query}&options%5Bprefix%5D=last"
+    },
+    "logo": "https://store.wizardtower.com/cdn/shop/files/Long-Wt.png?v=1758040051&width=270",
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "chezgeeks",
+    "name": "Chez Geeks",
+    "city": "Montreal",
+    "province": "QC",
+    "type": "fisica",
+    "games": [
+      "mtg",
+      "pokemon"
+    ],
+    "searchUrlTemplate": {
+      "mtg": "https://www.chezgeeks.com/products/search?q={query}",
+      "pokemon": "https://www.chezgeeks.com/products/search?q={query}"
+    },
+    "logo": "https://cc-client-assets.nyc3.cdn.digitaloceanspaces.com/photo/chezgeeks/file/30f1d741378c4f31909b23ade89a46ae/Chez%20Geeks%20LOGO%20scaled.png",
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "mirajtrading",
+    "name": "Miraj Trading",
+    "city": "Montreal",
+    "province": "QC",
+    "type": "fisica",
+    "games": [
+      "mtg",
+      "pokemon",
+      "yugioh"
+    ],
+    "searchUrlTemplate": {
+      "mtg": null,
+      "pokemon": null
+    },
+    "logo": null,
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "cartamagica",
+    "name": "Carta Magica",
+    "city": "Montreal",
+    "province": "QC",
+    "type": "fisica",
+    "games": [
+      "mtg",
+      "pokemon",
+      "yugioh"
+    ],
+    "searchUrlTemplate": {
+      "mtg": "https://www.cartamagica.com/search?q={query}",
+      "pokemon": "https://www.cartamagica.com/search?q={query}"
+    },
+    "logo": null,
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "cardbrawlers",
+    "name": "Card Brawlers",
+    "city": "Montreal",
+    "province": "QC",
+    "type": "fisica",
+    "games": [
+      "mtg",
+      "pokemon",
+      "yugioh"
+    ],
+    "searchUrlTemplate": {
+      "mtg": "https://cardbrawlers.com/search?q={query}",
+      "pokemon": "https://cardbrawlers.com/search?q={query}"
+    },
+    "logo": null,
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "storybooktcg",
+    "name": "Storybook TCG",
+    "city": "Montreal",
+    "province": "QC",
+    "type": "online",
+    "games": [
+      "mtg",
+      "pokemon"
+    ],
+    "searchUrlTemplate": {
+      "mtg": "https://storybooktcg.com/search?q={query}",
+      "pokemon": "https://storybooktcg.com/search?q={query}"
+    },
+    "logo": null,
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "401games",
+    "name": "401 Games",
+    "city": "Toronto",
+    "province": "ON",
+    "locations": [
+      "Toronto",
+      "Vaughan"
+    ],
+    "type": "fisica",
+    "games": [
+      "mtg",
+      "pokemon",
+      "yugioh"
+    ],
+    "searchUrlTemplate": {
+      "mtg": "https://store.401games.ca/search?q={query}",
+      "pokemon": "https://store.401games.ca/search?q={query}"
+    },
+    "logo": null,
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "acgames",
+    "name": "A&C Games",
+    "city": "Toronto",
+    "province": "ON",
+    "type": "fisica",
+    "games": [
+      "mtg",
+      "pokemon"
+    ],
+    "searchUrlTemplate": {
+      "mtg": null,
+      "pokemon": null
+    },
+    "logo": null,
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "meeplemart",
+    "name": "Meeplemart",
+    "city": "Toronto",
+    "province": "ON",
+    "type": "fisica",
+    "games": [
+      "mtg",
+      "pokemon",
+      "yugioh"
+    ],
+    "searchUrlTemplate": {
+      "mtg": null,
+      "pokemon": null
+    },
+    "logo": null,
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "mintink",
+    "name": "Mintink Trading Cards",
+    "city": "Toronto",
+    "province": "ON",
+    "type": "fisica",
+    "games": [
+      "mtg",
+      "pokemon"
+    ],
+    "searchUrlTemplate": {
+      "mtg": "https://mintink.ca/search?q={query}",
+      "pokemon": "https://mintink.ca/search?q={query}"
+    },
+    "logo": null,
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "empiretrading",
+    "name": "Empire Trading",
+    "city": "Ottawa",
+    "province": "ON",
+    "type": "fisica",
+    "games": [
+      "mtg",
+      "pokemon",
+      "yugioh"
+    ],
+    "searchUrlTemplate": {
+      "mtg": null,
+      "pokemon": null
+    },
+    "logo": null,
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "hobbiesville",
+    "name": "Hobbiesville",
+    "city": "Ottawa",
+    "province": "ON",
+    "type": "online",
+    "games": [
+      "pokemon"
+    ],
+    "searchUrlTemplate": {
+      "mtg": "https://hobbiesville.com/search?q={query}",
+      "pokemon": "https://hobbiesville.com/search?q={query}"
+    },
+    "logo": null,
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "danireon",
+    "name": "Danireon Cards & Games",
+    "city": "Ottawa",
+    "province": "ON",
+    "type": "online",
+    "games": [
+      "pokemon"
+    ],
+    "searchUrlTemplate": {
+      "mtg": null,
+      "pokemon": "https://danireon.com/search?q={query}"
+    },
+    "logo": null,
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "kingcardcanada",
+    "name": "King Card Canada",
+    "city": "Mississauga",
+    "province": "ON",
+    "type": "fisica",
+    "games": [
+      "pokemon"
+    ],
+    "searchUrlTemplate": {
+      "mtg": null,
+      "pokemon": "https://kingcard.ca/search?q={query}"
+    },
+    "logo": null,
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "doescards",
+    "name": "Doe's Cards",
+    "city": "Brampton",
+    "province": "ON",
+    "type": "online",
+    "games": [
+      "pokemon"
+    ],
+    "searchUrlTemplate": {
+      "mtg": null,
+      "pokemon": "https://doescards.ca/search?q={query}"
+    },
+    "logo": null,
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "omggames",
+    "name": "OMG Games",
+    "city": "Barrie",
+    "province": "ON",
+    "type": "fisica",
+    "games": [
+      "mtg",
+      "pokemon",
+      "yugioh"
+    ],
+    "searchUrlTemplate": {
+      "mtg": "https://www.omggames.ca/search?q={query}",
+      "pokemon": "https://www.omggames.ca/search?q={query}"
+    },
+    "logo": null,
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "locallegends",
+    "name": "Local Legends Cards & Collectibles",
+    "city": null,
+    "province": null,
+    "type": "online",
+    "games": [
+      "mtg",
+      "pokemon",
+      "yugioh"
+    ],
+    "searchUrlTemplate": {
+      "mtg": "https://locallegendscardsncollectibles.com/search?q={query}",
+      "pokemon": "https://locallegendscardsncollectibles.com/search?q={query}"
+    },
+    "logo": null,
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "deckoutgaming",
+    "name": "Deck Out Gaming",
+    "city": null,
+    "province": null,
+    "type": "online",
+    "games": [
+      "pokemon"
+    ],
+    "searchUrlTemplate": {
+      "mtg": null,
+      "pokemon": "https://deckoutgaming.ca/search?q={query}"
+    },
+    "logo": null,
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "canadacardworld",
+    "name": "Canada Card World",
+    "city": "Toronto",
+    "province": "ON",
+    "type": "online",
+    "games": [
+      "pokemon",
+      "yugioh"
+    ],
+    "searchUrlTemplate": {
+      "mtg": "https://canadacardworld.com/search?q={query}",
+      "pokemon": "https://canadacardworld.com/search?q={query}"
+    },
+    "logo": null,
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "zephyrepic",
+    "name": "Zephyr Epic",
+    "city": null,
+    "province": null,
+    "type": "online",
+    "games": [
+      "mtg",
+      "pokemon",
+      "yugioh"
+    ],
+    "searchUrlTemplate": {
+      "mtg": "https://zephyrepic.com/search?q={query}",
+      "pokemon": "https://zephyrepic.com/search?q={query}"
+    },
+    "logo": null,
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "pastime",
+    "name": "Pastime Sports & Games",
+    "city": "Burnaby",
+    "province": "BC",
+    "type": "fisica",
+    "games": [
+      "mtg",
+      "pokemon"
+    ],
+    "searchUrlTemplate": {
+      "mtg": null,
+      "pokemon": null
+    },
+    "logo": null,
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "houseofcards",
+    "name": "House of Cards",
+    "city": "Vancouver",
+    "province": "BC",
+    "type": "fisica",
+    "games": [
+      "mtg",
+      "pokemon"
+    ],
+    "searchUrlTemplate": {
+      "mtg": "https://houseofcards.ca/search?q={query}",
+      "pokemon": "https://houseofcards.ca/search?q={query}"
+    },
+    "logo": null,
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "infinitycards",
+    "name": "Infinity Cards",
+    "city": "Fraser Valley",
+    "province": "BC",
+    "type": "fisica",
+    "games": [
+      "mtg",
+      "pokemon"
+    ],
+    "searchUrlTemplate": {
+      "mtg": null,
+      "pokemon": null
+    },
+    "logo": null,
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "magicstronghold",
+    "name": "Magic Stronghold",
+    "city": "Vancouver",
+    "province": "BC",
+    "type": "fisica",
+    "games": [
+      "mtg"
+    ],
+    "searchUrlTemplate": {
+      "mtg": null,
+      "pokemon": null
+    },
+    "logo": null,
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": false
+  },
+  {
+    "id": "yellowjacket",
+    "name": "Yellow Jacket Comics",
+    "city": "Victoria",
+    "province": "BC",
+    "locations": [
+      "Victoria",
+      "Vancouver"
+    ],
+    "type": "fisica",
+    "games": [
+      "mtg",
+      "pokemon"
+    ],
+    "searchUrlTemplate": {
+      "mtg": null,
+      "pokemon": null
+    },
+    "logo": null,
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "sentrybox",
+    "name": "Sentry Box",
+    "city": "Calgary",
+    "province": "AB",
+    "type": "fisica",
+    "games": [
+      "mtg",
+      "pokemon",
+      "yugioh"
+    ],
+    "searchUrlTemplate": {
+      "mtg": "https://sentryboxcards.com/search?q={query}",
+      "pokemon": "https://sentryboxcards.com/search?q={query}"
+    },
+    "logo": null,
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "shoebox",
+    "name": "ShoeBox Games & Cafe",
+    "city": "Calgary",
+    "province": "AB",
+    "type": "fisica",
+    "games": [
+      "mtg",
+      "pokemon"
+    ],
+    "searchUrlTemplate": {
+      "mtg": null,
+      "pokemon": null
+    },
+    "logo": null,
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "firstplayer",
+    "name": "First Player",
+    "city": "Calgary",
+    "province": "AB",
+    "type": "fisica",
+    "games": [
+      "mtg",
+      "pokemon",
+      "yugioh"
+    ],
+    "searchUrlTemplate": {
+      "mtg": null,
+      "pokemon": null
+    },
+    "logo": null,
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "eastridge",
+    "name": "Eastridge Sports Cards & Games",
+    "city": "Calgary",
+    "province": "AB",
+    "type": "fisica",
+    "games": [
+      "mtg",
+      "pokemon"
+    ],
+    "searchUrlTemplate": {
+      "mtg": null,
+      "pokemon": null
+    },
+    "logo": null,
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "phoenixcomics",
+    "name": "Phoenix Comics & Games",
+    "city": "Calgary",
+    "province": "AB",
+    "type": "fisica",
+    "games": [
+      "mtg",
+      "pokemon"
+    ],
+    "searchUrlTemplate": {
+      "mtg": null,
+      "pokemon": null
+    },
+    "logo": null,
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "203collectibles",
+    "name": "203 Collectibles",
+    "city": "Edmonton",
+    "province": "AB",
+    "type": "fisica",
+    "games": [
+      "pokemon"
+    ],
+    "searchUrlTemplate": {
+      "mtg": null,
+      "pokemon": null
+    },
+    "logo": null,
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "tapsgames",
+    "name": "Taps Games",
+    "city": "Edmonton",
+    "province": "AB",
+    "type": "fisica",
+    "games": [
+      "mtg",
+      "pokemon"
+    ],
+    "searchUrlTemplate": {
+      "mtg": null,
+      "pokemon": null
+    },
+    "logo": null,
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "comicreaders",
+    "name": "Comic Readers",
+    "city": "Regina",
+    "province": "SK",
+    "locations": [
+      "Regina",
+      "Saskatoon"
+    ],
+    "type": "fisica",
+    "games": [
+      "mtg",
+      "pokemon"
+    ],
+    "searchUrlTemplate": {
+      "mtg": null,
+      "pokemon": null
+    },
+    "logo": null,
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "hfxgames",
+    "name": "HFX Games",
+    "city": "Halifax",
+    "province": "NS",
+    "type": "fisica",
+    "games": [
+      "mtg",
+      "pokemon"
+    ],
+    "searchUrlTemplate": {
+      "mtg": null,
+      "pokemon": null
+    },
+    "logo": null,
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "redclawgaming",
+    "name": "Red Claw Gaming",
+    "city": "Halifax",
+    "province": "NS",
+    "type": "fisica",
+    "games": [
+      "mtg",
+      "pokemon"
+    ],
+    "searchUrlTemplate": {
+      "mtg": null,
+      "pokemon": null
+    },
+    "logo": null,
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  },
+  {
+    "id": "deckboxhalifax",
+    "name": "The Deck Box Halifax",
+    "city": "Halifax",
+    "province": "NS",
+    "type": "fisica",
+    "games": [
+      "mtg",
+      "pokemon"
+    ],
+    "searchUrlTemplate": {
+      "mtg": null,
+      "pokemon": null
+    },
+    "logo": null,
+    "active": true,
+    "category": "canadian",
+    "canadianPokemon": true
+  }
+]

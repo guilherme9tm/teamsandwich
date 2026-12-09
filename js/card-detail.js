@@ -291,3 +291,5 @@ window.addEventListener('pricesChanged', () => {
   if (currentCardData) renderCardDetailView(currentCardData);
   renderArtsGallery();
 });
+
+window.addEventListener('storesChanged', () => { if (currentCardData) renderCardDetailView(currentCardData); });

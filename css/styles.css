@@ -2207,3 +2207,6 @@ img {
 .search-load-controls button:disabled, .arts-status button:disabled { opacity: 0.6; cursor: wait; }
 .deck-card-badge { display: block; color: var(--text-secondary); font-size: 0.8rem; margin: 8px 0; }
 button.ac-item { width: 100%; text-align: left; font: inherit; color: inherit; border: 0; background: transparent; }
+
+.store-filters { display: grid; gap: .5rem; margin-bottom: 1rem; }
+.store-filters input, .store-filters select { width: 100%; min-height: 36px; }

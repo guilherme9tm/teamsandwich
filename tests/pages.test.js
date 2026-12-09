@@ -26,6 +26,8 @@ function page(file, query = '', { failure = false, pokemonFailure = false, disab
       window.scrollTo = () => {};
       window.fetch = async url => {
         requests.push(String(url));
+        if (url === 'data/stores.json') return Response.json(JSON.parse(fs.readFileSync('data/stores.json', 'utf8')));
+        if (url === 'data/store-health.json') return Response.json({});
         if (url.includes('bankofcanada.ca')) return rateFailure ? new Response('', { status: 503 })
           : Response.json({ observations: [{ d: new Date().toISOString().slice(0, 10), FXUSDCAD: { v: '1.40' }, FXEURCAD: { v: '1.50' } }] });
         if (url.includes('play.limitlesstcg.com')) return Response.json(url.includes('/standings') ? standingsData : [tournament]);
@@ -239,7 +241,7 @@ test('Pokémon retailer links follow enriched printings and keep store preferenc
     const document = dom.window.document;
     await waitFor(() => document.querySelector('.card-price')?.textContent.includes('1.75'), 'enriched Pokémon card');
     const links = [...document.querySelectorAll('.card [data-store-id]')];
-    assert.deepEqual(links.map(link => link.dataset.storeId), ['facetoface', 'silvergoblin', 'tcgplayer', 'threekings']);
+    assert.deepEqual(links.map(link => link.dataset.storeId).sort(), JSON.parse(fs.readFileSync('data/stores.json', 'utf8')).filter(site => site.active && site.games.includes('pokemon') && site.searchUrlTemplate.pokemon).map(site => site.id).sort());
     for (const link of links.filter(link => link.dataset.storeId !== 'tcgplayer')) {
       assert.equal(new URL(link.href).searchParams.get('q'), 'Tangela Twilight Masquerade 1');
       assert.equal(link.target, '_blank'); assert.equal(link.rel, 'noopener noreferrer');

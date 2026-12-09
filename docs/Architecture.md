@@ -51,3 +51,7 @@ Chaves TopDeck são lidas de variável de ambiente, enviadas exclusivamente ao d
 ## Limites arquiteturais atuais
 
 O sistema de localização customizado existente foi mantido, sem adicionar uma biblioteca de runtime. A interface tem traduções para en/pt/es/fr/de; nomes e textos oficiais das cartas continuam em inglês. Não há integração Scrydex, ingestão histórica persistente, equivalência funcional global de reimpressões Pokémon ou armazenamento central de torneios. A validação TopDeck com credencial real permanece pendente. A revisão visual posterior foi feita na prévia integrada do VS Code, conforme `Changes.md`.
+
+## Store directory (2026-12-09)
+
+`data/stores.json` is the source for stores, game-specific search templates and geography. `common.js` loads it asynchronously; catalog loading never depends on this request. Physical and online Canadian stores are grouped separately from reference sources. Missing search templates stay unavailable. Sidebar filters preserve selections even when rows are hidden. Optional `data/store-health.json` disables only game links with confirmed 404/410 statuses. Static hosts must serve the `data` directory.

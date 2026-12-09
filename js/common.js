@@ -77,27 +77,38 @@ function escapeHTML(value) {
   return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 }
 
-const sites = [
-  { id: 'facetoface', nome: 'Face to Face', canadianPokemon: true, link: n => `https://facetofacegames.com/search?q=${n}`, logo: 'https://facetofacegames.com/cdn/shop/files/wide-f2f-EN-white-logo.png?v=1784296074&width=255' },
-  { id: 'levalet', nome: 'Levalet', link: n => `https://levalet.crystalcommerce.com/products/search?q=${n}&c=1`, logo: 'https://cc-client-assets.nyc3.cdn.digitaloceanspaces.com/store/levalet/13b0d4f01acb11e9a8aac9b93f52c525/large/logolevalet.png' },
-  { id: 'secretdesk', nome: 'Secret Desk', link: n => `https://www.lesecretdeskorrigans.com/products/search?q=${n}`, logo: 'https://cc-client-assets.nyc3.cdn.digitaloceanspaces.com/store/lesecretdeskorrigans/d6c705a0588d40bcad29108b0f9fda1b/medium/logolesecretfavi.png' },
-  { id: 'cardhoarder', nome: 'Cardhoarder', link: n => `https://www.cardhoarder.com/cards?cardname=${n}`, logo: 'https://cdn.shopify.com/s/files/1/1781/6359/files/nav-logo.png?height=628&pad_color=fff&v=1613525588&width=1200' },
-  { id: 'gamekeeper', nome: 'Gamekeeper', link: n => `https://www.gamekeeperonline.com/products/search?q=${n}`, logo: 'https://cc-client-assets.nyc3.cdn.digitaloceanspaces.com/photo/gamekeeperonline/file/768163/logo-2017.png?1508604932' },
-  { id: 'expedition', nome: 'Expedition', link: n => `https://www.expeditionjeux.com/products/search?q=${n}`, logo: 'https://cc-client-assets.nyc3.cdn.digitaloceanspaces.com/store/expeditionjeux/26105d544a1449c7b3d28a192b99b961/large/expedition_logo_long.png' },
-  { id: 'tcgplayer', nome: 'TCGPlayer', link: (n, game = CardData.game) => `https://www.tcgplayer.com/search/${game === 'pokemon' ? 'pokemon' : 'magic'}/product?q=${n}`, logo: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRwc05VHb_4Y30nHRhc-thfIAdqVAN19LqSgQ&s' },
-  { id: 'mtgtop8', nome: 'MTGTop8', link: n => `https://www.mtgtop8.com/search.php?cards=${n}`, logo: 'https://mtgtop8.com/graph/title.png' },
-  { id: 'silvergoblin', nome: 'Silver Goblin', canadianPokemon: true, link: n => `https://silvergoblin.cards/search?q=${n}&options%5Bprefix%5D=last`, logo: 'https://silvergoblin.cards/cdn/shop/files/Homepage_logo_5f1b015e-ccda-4e73-8c97-9259e49ab786.png?v=1741746772&width=1500' },
-  { id: 'altf4', nome: 'Alt F4', link: n => `https://altf4online.com/search?options%5Bprefix%5D=last&q=${n}`, logo: 'https://altf4online.com/cdn/shop/files/altf4_altf4-logo-color-web.png?v=1734379537&width=270' },
-  { id: 'threekings', nome: 'Three Kings Loot', canadianPokemon: true, link: n => `https://www.threekingsloot.com/products/search?q=${n}`, logo: 'https://bluedefault.crystalcommerce.com/themes/clients/threekingsloot/assets/img/logo.png?1415786210' },
-  { id: 'mythicstore', nome: 'Boutique Mythic', link: n => `https://themythicstore.com/a/search?q=${n}`, logo: 'https://cdn.shopify.com/s/files/1/0360/6895/0061/files/Social_Media_Share_TMS.png?v=1714682307' },
-  { id: 'wizardtower', nome: 'Wizard Tower', link: n => `https://store.wizardtower.com/search?q=${n}&options%5Bprefix%5D=last`, logo: 'https://store.wizardtower.com/cdn/shop/files/Long-Wt.png?v=1758040051&width=270' },
-  { id: 'chezgeeks', nome: 'Chez Geeks', link: n => `https://www.chezgeeks.com/products/search?q=${n}`, logo: 'https://cc-client-assets.nyc3.cdn.digitaloceanspaces.com/photo/chezgeeks/file/30f1d741378c4f31909b23ade89a46ae/Chez%20Geeks%20LOGO%20scaled.png' }
-];
-
+const sites = [];
+let storesReady;
+async function loadStores() {
+  if (storesReady) return storesReady;
+  storesReady = (async () => {
+    const response = await fetch('data/stores.json');
+    if (!response.ok) throw new Error('sourceUnavailable');
+    const data = await response.json();
+    if (!Array.isArray(data)) throw new Error('invalidResponse');
+    let health = {};
+    try {
+      const status = await fetch('data/store-health.json');
+      if (status.ok) health = await status.json();
+    } catch { /* Health checks are optional on static hosts. */ }
+    sites.splice(0, sites.length, ...data.map(site => ({ ...site, nome: site.name,
+      brokenGames: Object.entries(health.stores?.[site.id] || {}).filter(([, result]) => [404, 410].includes(result.status)).map(([game]) => game),
+      link: (query, game = CardData.game) => site.searchUrlTemplate[game]?.replaceAll('{query}', query) })));
+    initStores();
+    window.dispatchEvent(new Event('storesChanged'));
+  })().catch(() => {
+    storesReady = null;
+    const list = document.getElementById('storeList');
+    if (list) {
+      list.textContent = I18N.t('sourceUnavailable');
+      const retry = document.createElement('button'); retry.textContent = I18N.t('retry');
+      retry.onclick = () => loadStores(); list.append(retry);
+    }
+  });
+  return storesReady;
+}
 function storesForGame(game = CardData.game) {
-  if (game === 'mtg') return sites;
-  if (game === 'pokemon') return sites.filter(site => site.canadianPokemon || site.id === 'tcgplayer');
-  return [];
+  return sites.filter(site => site.active && !site.brokenGames?.includes(game) && site.games.includes(game) && site.searchUrlTemplate[game]);
 }
 
 function storeSearchUrl(site, card) {
@@ -355,32 +366,55 @@ function selectFormat(fmt, event) {
   }
 }
 
+let storeSelection = null;
 function initStores() {
-  const stored = AppStorage.local.readJSON(CardData.game === 'pokemon' ? 'stores.pokemon' : 'stores', null);
-  const saved = Array.isArray(stored) ? stored : null;
-  const container = document.getElementById("storeList");
+  const container = document.getElementById('storeList');
   if (!container) return;
-
-  container.innerHTML = '';
-  storesForGame().forEach(site => {
-    const checked = saved ? saved.includes(site.id) : true;
-    const div = document.createElement("label");
-    div.className = "store-item-checkbox";
-    div.innerHTML = `
-      <input type="checkbox" value="${site.id}" ${checked ? "checked" : ""} onchange="getSelected()">
-      ${site.logo ? `<img src="${site.logo}" alt="${site.nome}" onerror="this.style.display='none'">` : ''}
-      <span>${site.nome}</span>
-    `;
-    container.appendChild(div);
-  });
+  const key = CardData.game === 'mtg' ? 'stores' : `stores.${CardData.game}`;
+  const saved = AppStorage.local.readJSON(key, null);
+  if (!storeSelection) storeSelection = new Set(Array.isArray(saved) ? saved : sites.map(site => site.id));
+  container.replaceChildren();
+  const filters = document.createElement('div'); filters.className = 'store-filters';
+  const name = document.createElement('input'); name.type = 'search'; name.placeholder = I18N.t('storeName'); name.setAttribute('aria-label', I18N.t('storeName'));
+  function select(label, values) {
+    const element = document.createElement('select'); element.setAttribute('aria-label', label);
+    element.add(new Option(label, ''));
+    for (const value of [...new Set(values.filter(Boolean))].sort()) element.add(new Option(value, value));
+    filters.append(element); return element;
+  }
+  filters.append(name);
+  const province = select(I18N.t('province'), sites.map(site => site.province));
+  const city = select(I18N.t('city'), sites.flatMap(site => site.locations || [site.city]));
+  const game = select(I18N.t('game'), sites.flatMap(site => site.games)); game.value = CardData.game;
+  const results = document.createElement('div'); container.append(filters, results);
+  function render() {
+    results.replaceChildren();
+    const groups = [['physicalStores', site => site.category !== 'reference' && site.type === 'fisica'],
+      ['onlineStores', site => site.category !== 'reference' && site.type === 'online'], ['referenceSources', site => site.category === 'reference']];
+    for (const [label, matches] of groups) {
+      const entries = sites.filter(site => matches(site) && (!game.value || site.games.includes(game.value))
+        && (!province.value || site.province === province.value) && (!city.value || (site.locations || [site.city]).includes(city.value))
+        && site.name.toLocaleLowerCase().includes(name.value.trim().toLocaleLowerCase()));
+      if (!entries.length) continue;
+      const title = document.createElement('h4'); title.textContent = I18N.t(label); results.append(title);
+      for (const site of entries) {
+        const row = document.createElement('label'); row.className = 'store-item-checkbox';
+        const box = document.createElement('input'); box.type = 'checkbox'; box.value = site.id;
+        box.checked = storeSelection.has(site.id);
+        box.disabled = !site.active || !site.searchUrlTemplate[game.value || CardData.game] || site.brokenGames?.includes(game.value || CardData.game);
+        box.onchange = () => { box.checked ? storeSelection.add(site.id) : storeSelection.delete(site.id); getSelected(); };
+        const text = document.createElement('span'); text.textContent = site.name + (box.disabled ? ` ? ${I18N.t('storeLinkUnavailable')}` : '');
+        row.append(box, text); results.append(row);
+      }
+    }
+  }
+  for (const input of [name, province, city, game]) input.oninput = render;
+  render();
 }
-
 function getSelected(persist = true) {
-  const boxes = document.querySelectorAll("#storeList input");
-  const selected = [];
-  boxes.forEach(b => { if (b.checked) selected.push(b.value); });
+  const selected = [...(storeSelection || new Set(sites.map(site => site.id)))];
   if (persist) {
-    AppStorage.local.setItem(CardData.game === 'pokemon' ? 'stores.pokemon' : 'stores', JSON.stringify(selected));
+    AppStorage.local.setItem(CardData.game === 'mtg' ? 'stores' : `stores.${CardData.game}`, JSON.stringify(selected));
     window.dispatchEvent(new Event('storesChanged'));
   }
   return selected;
@@ -706,6 +740,7 @@ function initLangSelector() {
 
 window.addEventListener('languageChanged', () => {
   updateUserUI();
+  if (sites.length) initStores();
   if (document.getElementById('collectionsModal')?.classList.contains('visible')) filterAndRenderCollections();
 });
 
@@ -731,7 +766,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
   initSidebar();
-  initStores();
+  void loadStores();
   loadSets();
   initCollectionsSearch();
   initHeaderSearch();

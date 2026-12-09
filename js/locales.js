@@ -315,3 +315,11 @@
   });
   I18N.updateDOM();
 })();
+
+for (const [lang, labels] of Object.entries({
+ en: ['Store name', 'Province', 'City', 'Canadian physical stores', 'Canadian online stores', 'Reference sources', 'Search link unavailable'],
+ pt: ['Nome da loja', 'Prov?ncia', 'Cidade', 'Lojas f?sicas canadenses', 'Lojas online canadenses', 'Fontes de refer?ncia', 'Link de busca indispon?vel'],
+ fr: ['Nom du magasin', 'Province', 'Ville', 'Magasins physiques canadiens', 'Magasins canadiens en ligne', 'Sources de r?f?rence', 'Lien indisponible'],
+ es: ['Nombre de tienda', 'Provincia', 'Ciudad', 'Tiendas f?sicas canadienses', 'Tiendas canadienses online', 'Fuentes de referencia', 'Enlace no disponible'],
+ de: ['Shopname', 'Provinz', 'Stadt', 'Kanadische Ladengesch?fte', 'Kanadische Onlineshops', 'Referenzquellen', 'Suchlink nicht verf?gbar']
+})) Object.assign(I18N.dict[lang], Object.fromEntries(['storeName', 'province', 'city', 'physicalStores', 'onlineStores', 'referenceSources', 'storeLinkUnavailable'].map((key, index) => [key, labels[index]])));

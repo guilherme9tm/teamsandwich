@@ -68,3 +68,7 @@ Referências: [Tournaments V2](https://topdeck.gg/docs/tournaments-v2), [OpenAPI
 ## Consistência e indisponibilidade
 
 Ausência de preço não vira zero. Cada preço inclui impressão, moeda, acabamento e origem. A consulta de detalhes por ID não cai silenciosamente na busca por nome. Torneios vazios não recebem conteúdo demonstrativo. Listas importadas pelo usuário ficam separadas de listas publicadas. Falhas, limites e repetição são apresentados ao usuário; análise usa apenas listas efetivamente recuperadas.
+
+## Store directory (2026-12-09)
+
+`data/stores.json` is the source for stores, game-specific search templates and geography. `common.js` loads it asynchronously; catalog loading never depends on this request. Physical and online Canadian stores are grouped separately from reference sources. Missing search templates stay unavailable. Sidebar filters preserve selections even when rows are hidden. Optional `data/store-health.json` disables only game links with confirmed 404/410 statuses. Static hosts must serve the `data` directory.

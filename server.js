@@ -74,7 +74,7 @@ function createServer({ apiKey = process.env.TOPDECK_API_KEY, fetchImpl = fetch,
       const inside = path.relative(root, resolved);
       const segments = inside.split(/[\\/]/);
       if (inside.startsWith('..') || path.isAbsolute(inside) || segments.some(segment => segment.startsWith('.')) || !/\.(html|css|js|json|png|jpg|jpeg|webp|svg|ico|woff2)$/i.test(resolved)
-        || !['assets', 'css', 'js'].includes(segments[0]) && segments.length > 1
+        || !['assets', 'css', 'js', 'data'].includes(segments[0]) && segments.length > 1
         || segments.length === 1 && !/\.html$/i.test(resolved)) return json(response, 404, { error: 'notFound' });
       const data = await fs.readFile(resolved);
       const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'application/javascript', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon' };

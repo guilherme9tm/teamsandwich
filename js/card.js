@@ -72,7 +72,8 @@ function renderCardElement(cardData, selected = getSelected(false)) {
     a.title = `${I18N.t('searchAtStore')} ${site.nome}`;
     a.setAttribute('aria-label', a.title);
     const im = document.createElement("img");
-    im.src = site.logo;
+    if (site.logo) im.src = site.logo;
+    const storeLabel = document.createElement('span'); storeLabel.textContent = site.nome; a.append(storeLabel);
     im.alt = site.nome;
     im.loading = 'lazy';
     im.onerror = function() { this.style.display = 'none'; };
