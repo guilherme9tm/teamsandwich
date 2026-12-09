@@ -605,7 +605,7 @@ async function fetchAutocomplete(query) {
   const controller = new AbortController();
   autocompleteController = controller;
   try {
-    const names = await CardData.provider().autocomplete(query, { signal: controller.signal });
+    const names = await CardData.provider().autocomplete(CardData.nameQuery(query), { signal: controller.signal });
     if (controller.signal.aborted || currentAutocompleteQuery !== query) return;
     if (!names.length) {
       hideAutocomplete();

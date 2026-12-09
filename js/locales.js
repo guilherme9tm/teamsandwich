@@ -323,3 +323,5 @@ for (const [lang, labels] of Object.entries({
  es: ['Nombre de tienda', 'Provincia', 'Ciudad', 'Tiendas f?sicas canadienses', 'Tiendas canadienses online', 'Fuentes de referencia', 'Enlace no disponible'],
  de: ['Shopname', 'Provinz', 'Stadt', 'Kanadische Ladengesch?fte', 'Kanadische Onlineshops', 'Referenzquellen', 'Suchlink nicht verf?gbar']
 })) Object.assign(I18N.dict[lang], Object.fromEntries(['storeName', 'province', 'city', 'physicalStores', 'onlineStores', 'referenceSources', 'storeLinkUnavailable'].map((key, index) => [key, labels[index]])));
+
+for (const [lang, label] of Object.entries({ en: 'Did you mean:', pt: 'Voc? quis dizer:', es: 'Quisiste decir:', fr: 'Vouliez-vous dire :', de: 'Meinten Sie:' })) I18N.dict[lang].didYouMean = label;

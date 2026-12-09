@@ -49,3 +49,18 @@ test('only registered providers can be selected', () => {
   CardData.selectGame('mtg'); assert.equal(CardData.game, 'mtg');
   assert.throws(() => CardData.selectGame('unsupported')); assert.equal(CardData.game, 'mtg');
 });
+
+
+test('name normalization preserves original card display names and marks fuzzy matches', async () => {
+  const CardData = require('../js/card-data.js');
+  assert.equal(CardData.normalizeQuery('  ?owyn  //  Shieldmaiden  '), 'Eowyn // Shieldmaiden');
+  const paths = [];
+  const provider = CardData.createMtgProvider({ request: async path => {
+    paths.push(path);
+    if (path.includes('exact=')) throw new CardData.DataError('cardNotFoundTitle', 404);
+    return { id: 'eowyn', name: '?owyn, Shieldmaiden' };
+  } });
+  const card = await provider.named('  ?owyn // back ');
+  assert.match(paths[0], /exact=Eowyn$/); assert.match(paths[1], /fuzzy=Eowyn$/);
+  assert.equal(card.name, '?owyn, Shieldmaiden'); assert.equal(card.metadata.fuzzyMatch, true);
+});

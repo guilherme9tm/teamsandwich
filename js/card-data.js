@@ -137,6 +137,9 @@ const CardData = (() => {
     return { request };
   }
 
+  const normalizeQuery = value => String(value ?? '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s*\/\/\s*/g, ' // ').replace(/\s+/g, ' ');
+  const nameQuery = value => normalizeQuery(value).split(' // ')[0];
+
   const pick = (object, fields) => Object.fromEntries(fields.filter(key => object[key] !== undefined).map(key => [key, object[key]]));
 
   // Adapter-independent contract. Missing values stay null; collector and serial
@@ -185,6 +188,7 @@ const CardData = (() => {
   function createMtgProvider(client = createClient()) {
     const request = client.request;
     async function search({ query, set, page = 1, prints = false, signal } = {}) {
+      query = normalizeQuery(query);
       const q = set ? `set:${set}${query ? ` (${query})` : ''}` : (query || 'game:paper');
       const params = new URLSearchParams({ q, page: String(page), unique: prints ? 'prints' : 'cards', order: prints ? 'released' : 'usd' });
       params.set('dir', 'desc');
@@ -205,15 +209,18 @@ const CardData = (() => {
       id: 'mtg', name: 'Magic: The Gathering', search,
       async get(id, options) { return normalizeMtg(await request(`/cards/${encodeURIComponent(id)}`, options)); },
       async named(name, options) {
+        name = nameQuery(name);
         try { return normalizeMtg(await request(`/cards/named?exact=${encodeURIComponent(name)}`, options)); }
         catch (error) {
           if (error.status !== 404) throw error;
-          return normalizeMtg(await request(`/cards/named?fuzzy=${encodeURIComponent(name)}`, options));
+          const card = normalizeMtg(await request(`/cards/named?fuzzy=${encodeURIComponent(name)}`, options));
+          card.metadata.fuzzyMatch = true;
+          return card;
         }
       },
       async sets() { return readList(await request('/sets', { ttl: 3600000 })); },
       async autocomplete(query, options) {
-        return readList(await request(`/cards/autocomplete?q=${encodeURIComponent(query)}`, options))
+        return readList(await request(`/cards/autocomplete?q=${encodeURIComponent(nameQuery(query))}`, options))
           .filter(name => typeof name === 'string').slice(0, 8);
       },
       async collection(entries, options = {}) {
@@ -264,7 +271,7 @@ const CardData = (() => {
   }
   register(createMtgProvider());
   function selectGame(game) { provider(game); activeGame = game; }
-  return { provider, register, selectGame, get game() { return activeGame; }, normalizeCard, normalizeMtg, toView, createClient, createMtgProvider, DataError, isAbort };
+  return { normalizeQuery, nameQuery, provider, register, selectGame, get game() { return activeGame; }, normalizeCard, normalizeMtg, toView, createClient, createMtgProvider, DataError, isAbort };
 })();
 
 if (typeof module !== 'undefined') module.exports = CardData;

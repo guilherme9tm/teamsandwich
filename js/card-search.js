@@ -10,6 +10,8 @@ let isLoadingCards = false;
 let loadError = null;
 let retryLoad = null;
 let remoteTotal = null;
+let resolvedSearchName = null;
+let fuzzySuggestion = null;
 let searchController = new AbortController();
 const importMode = searchParams.get('source') === 'file';
 const pokemonSetDirectory = CardData.game === 'pokemon' && !importMode && !['name', 'set', 'category'].some(key => searchParams.get(key));
@@ -31,6 +33,9 @@ function renderLoadControls() {
   else if (remoteTotal !== null && nextRemotePage) message.textContent = `${allCards.length} / ${remoteTotal} · ${I18N.t('filtersLoadedOnly')}`;
   else if (!allCards.length && !hasMoreMain() && !sideboardEntries.length) message.textContent = I18N.t('emptyResults');
   controls.appendChild(message);
+  if (fuzzySuggestion) {
+    const suggestion = document.createElement('p'); suggestion.textContent = `${I18N.t('didYouMean')} ${fuzzySuggestion}?`; controls.append(suggestion);
+  }
   function button(label, action) {
     const element = document.createElement('button');
     element.className = 'btn-secondary';
@@ -91,7 +96,15 @@ async function loadNextCards() {
       mainOffset += cards.length;
       appendCards(cards);
     } else {
-      const result = await CardData.provider().search({ query: typeof Lands !== 'undefined' && Lands.active ? Lands.query() : searchParams.get('name'),
+      const requestedName = searchParams.get('name');
+      if (nextRemotePage === 1 && requestedName && CardData.game === 'mtg' && !/[:"()]/.test(requestedName) && resolvedSearchName === null) {
+        try {
+          const match = await CardData.provider().named(requestedName, { signal: searchController.signal });
+          resolvedSearchName = match.name;
+          if (match.metadata.fuzzyMatch) fuzzySuggestion = match.name;
+        } catch (error) { if (error.status !== 404) throw error; resolvedSearchName = ''; }
+      }
+      const result = await CardData.provider().search({ query: typeof Lands !== 'undefined' && Lands.active ? Lands.query() : (resolvedSearchName ? `!"${resolvedSearchName.replaceAll('"', '')}"` : CardData.normalizeQuery(searchParams.get('name'))),
         set: typeof Lands !== 'undefined' && Lands.active ? null : searchParams.get('set'), category: searchParams.get('category'), perPage: Math.min(perPage, 75), page: nextRemotePage, signal: searchController.signal });
       nextRemotePage = result.nextPage;
       remoteTotal = result.total;
