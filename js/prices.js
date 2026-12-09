@@ -63,7 +63,11 @@ const CardPrices = (() => {
     if (!price) return null;
     if (price.currency === 'TIX') return `${price.value.toFixed(2)} TIX`;
     const converted = toCAD(price);
-    return converted ? new Intl.NumberFormat(lang, { style: 'currency', currency: 'CAD', currencyDisplay: 'code' }).format(converted.value) : null;
+    if (!converted) return null;
+    const formatted = new Intl.NumberFormat(lang, { style: 'currency', currency: 'CAD', currencyDisplay: 'code' }).format(converted.value);
+    return price.generalReference
+      ? (typeof I18N !== 'undefined' ? I18N.t('generalPriceReference') : 'General reference: {price}').replace('{price}', formatted)
+      : formatted;
   }
   function referenceNote(card) {
     const markets = [...new Set(entries(card).map(price => price.market))].join('/') || 'TCGplayer/Cardmarket';

@@ -31,6 +31,19 @@ test('automatic catalog queries are bounded to the first remote page', async () 
   const params = new URLSearchParams(requestPath.split('?')[1]); assert.equal(params.get('page'), '1'); assert.equal(params.get('q'), 'game:paper');
   assert.equal(params.get('order'), 'usd'); assert.equal(params.get('dir'), 'desc');
 });
+
+test('Scryfall retries one transient failure and keeps shared requests deduplicated', async () => {
+  for (const failure of ['network', 'server']) {
+    let calls = 0;
+    const client = CardData.createClient({ interval: 0, fetchImpl: async () => {
+      calls++;
+      if (calls === 1) { if (failure === 'network') throw new TypeError('fetch failed'); return new Response('', { status: 503 }); }
+      return Response.json(card);
+    } });
+    const results = await Promise.all([client.request('/cards/printing-a'), client.request('/cards/printing-a')]);
+    assert.equal(results[0].id, card.id); assert.equal(calls, 2);
+  }
+});
 test('prices retain exact printing, variant, currency, zero and missing values', () => {
   const normalized = CardData.normalizeMtg(card); const values = CardPrices.entries(normalized);
   assert.equal(CardPrices.main(normalized).value, 0); assert.equal(values.find(price => price.variant === 'foil').value, 3.5);

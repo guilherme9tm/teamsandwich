@@ -100,6 +100,15 @@ const CardData = (() => {
       cache.delete(key);
     }
 
+    async function downloadWithRetry(path, body) {
+      try { return await download(path, body); }
+      catch (error) {
+        if (error.code !== 'sourceUnavailable' || error.status && error.status < 500) throw error;
+        await new Promise(resolve => setTimeout(resolve, 350));
+        return download(path, body);
+      }
+    }
+
     function request(path, { body, signal, ttl = 300000, background = false } = {}) {
       if (signal?.aborted) return Promise.reject(abortError());
       if (!path.startsWith('/') || path.startsWith('//')) return Promise.reject(new DataError('invalidQuery', 400));
@@ -114,7 +123,7 @@ const CardData = (() => {
       if (!pending.has(key)) {
         if (queue.length >= 100) return Promise.reject(new DataError('sourceBusy', 503));
         const promise = new Promise((resolve, reject) => {
-          const job = { resolve, reject, background, run: () => download(path, body) };
+          const job = { resolve, reject, background, run: () => downloadWithRetry(path, body) };
           const firstBackground = queue.findIndex(item => item.background);
           if (!background && firstBackground >= 0) queue.splice(firstBackground, 0, job);
           else queue.push(job);

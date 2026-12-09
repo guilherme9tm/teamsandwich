@@ -329,14 +329,16 @@
     "games": [
       "mtg",
       "pokemon",
-      "yugioh"
+      "yugioh",
+      "onepiece"
     ],
     "searchUrlTemplate": {
       "mtg": "https://cardbrawlers.com/search?q={query}",
       "pokemon": "https://cardbrawlers.com/search?q={query}",
-      "yugioh": "https://cardbrawlers.com/search?q={query}"
+      "yugioh": "https://cardbrawlers.com/search?q={query}",
+      "onepiece": "https://cardbrawlers.com/search?q={query}"
     },
-    "logo": null,
+    "logo": "assets/images/stores/cardbrawlers.png",
     "active": true,
     "category": "canadian",
     "canadianPokemon": true
@@ -382,7 +384,7 @@
       "yugioh": "https://store.401games.ca/search?q={query}",
       "onepiece": "https://store.401games.ca/search?q={query}"
     },
-    "logo": null,
+    "logo": "assets/images/stores/401games.png",
     "active": true,
     "category": "canadian",
     "canadianPokemon": true
@@ -548,14 +550,16 @@
     "games": [
       "mtg",
       "pokemon",
-      "yugioh"
+      "yugioh",
+      "onepiece"
     ],
     "searchUrlTemplate": {
       "mtg": "https://www.omggames.ca/search?q={query}",
       "pokemon": "https://www.omggames.ca/search?q={query}",
-      "yugioh": "https://www.omggames.ca/search?q={query}"
+      "yugioh": "https://www.omggames.ca/search?q={query}",
+      "onepiece": "https://www.omggames.ca/search?q={query}"
     },
-    "logo": null,
+    "logo": "assets/images/stores/omggames.png",
     "active": true,
     "category": "canadian",
     "canadianPokemon": true
@@ -569,14 +573,16 @@
     "games": [
       "mtg",
       "pokemon",
-      "yugioh"
+      "yugioh",
+      "onepiece"
     ],
     "searchUrlTemplate": {
       "mtg": "https://locallegendscardsncollectibles.com/search?q={query}",
       "pokemon": "https://locallegendscardsncollectibles.com/search?q={query}",
-      "yugioh": "https://locallegendscardsncollectibles.com/search?q={query}"
+      "yugioh": "https://locallegendscardsncollectibles.com/search?q={query}",
+      "onepiece": "https://locallegendscardsncollectibles.com/search?q={query}"
     },
-    "logo": null,
+    "logo": "assets/images/stores/locallegends.png",
     "active": true,
     "category": "canadian",
     "canadianPokemon": true
@@ -614,7 +620,7 @@
       "pokemon": "https://canadacardworld.com/search?q={query}",
       "yugioh": "https://canadacardworld.com/search?q={query}"
     },
-    "logo": null,
+    "logo": "assets/images/stores/canadacardworld.png",
     "active": true,
     "category": "canadian",
     "canadianPokemon": true
@@ -635,7 +641,7 @@
       "pokemon": "https://zephyrepic.com/search?q={query}",
       "yugioh": "https://zephyrepic.com/search?q={query}"
     },
-    "logo": null,
+    "logo": "assets/images/stores/zephyrepic.webp",
     "active": true,
     "category": "canadian",
     "canadianPokemon": true
@@ -754,7 +760,7 @@
       "pokemon": "https://sentryboxcards.com/search?q={query}",
       "yugioh": "https://sentryboxcards.com/search?q={query}"
     },
-    "logo": null,
+    "logo": "assets/images/stores/sentrybox.jpg",
     "active": true,
     "category": "canadian",
     "canadianPokemon": true

@@ -17,13 +17,13 @@ const StorePrices = (() => {
           if (Date.now() < backendUnavailableUntil || !stillVisible()) { resolve(null); return; }
           let value = null;
           try {
-            const params = new URLSearchParams({ game: card.game, name: card.name, set: card.collection?.name || card.collection?.id || '', number: card.number || '' });
+            const params = new URLSearchParams({ game: card.game, name: card.name, set: card.collection?.name || card.collection?.id || '', number: card.number || '', rarity: card.rarity || '', printingId: card.id });
             const response = await fetch(`/api/store-price?${params}`, { signal: AbortSignal.timeout(60000) });
             if ([404, 405].includes(response.status)) backendUnavailableUntil = Date.now() + 60000;
             if (response.ok) { const data = await response.json(); if (Array.isArray(data.offers)) value = data; }
           } catch { /* Static hosting and optional backend failures keep reference prices usable. */ }
           if (cache.size >= 300) cache.delete(cache.keys().next().value);
-          cache.set(id, { value, expires: Date.now() + (value ? 600000 : 60000) });
+          cache.set(id, { value, expires: Date.now() + (value?.offers.length ? 600000 : 60000) });
           resolve(value);
         });
       }).finally(() => pending.delete(id));
@@ -31,25 +31,38 @@ const StorePrices = (() => {
     }
     return pending.get(id);
   }
-  function paint(container, data) {
-    if (!container?.isConnected || !data) return;
-    container.replaceChildren();
-    const offers = data.offers.filter(offer => offer.currency === 'CAD' && typeof offer.available === 'boolean'
-      && Number.isFinite(offer.price) && offer.price >= 0 && /^https:\/\//.test(offer.url) && getSelected(false).includes(offer.storeId));
-    const note = document.createElement('small'); note.textContent = I18N.t('storeQuoteNote'); container.append(note);
-    for (const offer of offers) {
-      const link = document.createElement('a'); link.href = offer.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
-      link.textContent = `${offer.storeName} · ${new Intl.NumberFormat(I18N.current, { style: 'currency', currency: 'CAD' }).format(offer.price)} · ${I18N.t(offer.available ? 'inStock' : 'outOfStock')} · ${offer.variant || I18N.t('unavailable')} · ${offer.checkedAt}`;
-      container.append(link);
-    }
+  function best(card, data = card._storePriceData ?? (cache.get(key(card))?.expires > Date.now() ? cache.get(key(card)).value : null)) {
+    const selected = getSelected(false);
+    return (data?.offers || []).filter(offer => offer.currency === 'CAD' && offer.available === true
+      && Number.isFinite(offer.price) && offer.price >= 0 && /^https:\/\//.test(offer.url) && selected.includes(offer.storeId))
+      .sort((a, b) => a.price - b.price)[0] || null;
+  }
+  function main(card) {
+    const offer = best(card);
+    return offer ? { ...offer, value: offer.price } : null;
+  }
+  function paintPrice(element, card) {
+    if (!element) return;
+    const offer = best(card);
+    element.textContent = CardPrices.format(main(card), I18N.current) || I18N.t('priceUnavailable');
+    element.title = offer ? [offer.storeName, offer.variant].filter(Boolean).join(' · ') : '';
+  }
+  let refreshScheduled = false;
+  function refreshSort() {
+    if (refreshScheduled || typeof applyFilters !== 'function') return;
+    refreshScheduled = true;
+    setTimeout(() => { refreshScheduled = false; applyFilters(false, true); }, 100);
   }
   async function enrichNow(cards) {
     await Promise.all(cards.filter(card => card.id && !card._notFound).map(async card => {
       const data = await get(card, () => typeof document !== 'undefined' && [...document.querySelectorAll('.card[data-printing-id]')].some(element => element.dataset.printingId === card.id));
-      if (!data || typeof document === 'undefined') return;
+      if (typeof document === 'undefined') return;
+      const changed = card._storePriceData !== data;
+      card._storePriceData = data;
       document.querySelectorAll('.card[data-printing-id]').forEach(element => {
-        if (element.dataset.printingId === card.id) paint(element.querySelector('.store-quotes'), data);
+        if (element.dataset.printingId === card.id) paintPrice(element.querySelector('.card-price'), card);
       });
+      if (changed) refreshSort();
     }));
   }
   let observer;
@@ -66,5 +79,5 @@ const StorePrices = (() => {
     });
     document.querySelectorAll('.card[data-printing-id]').forEach(element => observer.observe(element));
   }
-  return { get, paint, enrich };
+  return { get, best, main, paintPrice, enrich };
 })();

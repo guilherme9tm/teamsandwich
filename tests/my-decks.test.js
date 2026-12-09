@@ -351,7 +351,7 @@ test('unavailable catalog and images leave names, counts and edits usable', asyn
   const current = await page('my-decks.html', { offline: true });
   try {
     await upload(current, '4 Lightning Bolt'); submit(current, 'importForm'); current.document.querySelector('.deck-box').click();
-    await new Promise(resolve => setTimeout(resolve, 30));
+    await waitFor(() => current.document.querySelector('.deck-image-fallback')?.textContent.includes('Image unavailable'));
     assert.match(current.document.querySelector('.deck-image-fallback').textContent, /Image unavailable/);
     assert.equal(current.document.querySelector('.deck-card h3').textContent, '4 × Lightning Bolt');
     change(current, current.document.querySelector('.owned-count'), '2');

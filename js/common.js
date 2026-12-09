@@ -11,10 +11,11 @@ function gameUrl(path, params = {}) {
 
 function createSetSymbol(set) {
   const symbol = document.createElement('span');
-  symbol.className = `popular-set-code set-symbol${CardData.game === 'mtg' ? ' set-symbol-mtg' : ''}`;
+  symbol.className = `popular-set-code set-symbol${CardData.game === 'mtg' ? ' set-symbol-mtg' : CardData.game === 'onepiece' ? ' set-symbol-onepiece' : ''}`;
   symbol.setAttribute('aria-hidden', 'true');
   const fallback = document.createElement('span'); fallback.textContent = '◇'; symbol.append(fallback);
-  if (typeof set.icon_svg_uri === 'string' && /^https:\/\//i.test(set.icon_svg_uri)) {
+  if (['yugioh', 'onepiece'].includes(CardData.game) && set.symbol_code) fallback.textContent = set.symbol_code.replace('family:', '');
+  if (typeof set.icon_svg_uri === 'string' && (/^https:\/\//i.test(set.icon_svg_uri) || /^\/api\/yugioh\/sets\/[A-Za-z0-9_-]+\.jpg$/.test(set.icon_svg_uri) || /^assets\/images\/onepiece\/[A-Z0-9_./-]+\.(?:png|jpg|webp)$/i.test(set.icon_svg_uri))) {
     const image = document.createElement('img');
     image.alt = ''; image.width = 32; image.height = 32; image.loading = 'lazy'; image.style.visibility = 'hidden';
     image.onload = () => { fallback.hidden = true; image.style.visibility = 'visible'; };
@@ -22,6 +23,22 @@ function createSetSymbol(set) {
     image.src = set.icon_svg_uri; symbol.append(image);
   }
   return symbol;
+}
+
+function handleCardImageError(image, card, onUnavailable) {
+  const fallback = card.images?.fallback;
+  let tried = false;
+  image.onerror = () => {
+    if (!tried && fallback && image.getAttribute('src') !== fallback) {
+      tried = true; image.src = fallback; return;
+    }
+    image.onerror = null;
+    if (onUnavailable) onUnavailable();
+    else {
+      const placeholder = document.createElement('span'); placeholder.className = 'card-image-placeholder';
+      I18N.bind(placeholder, 'imageUnavailable'); image.replaceWith(placeholder);
+    }
+  };
 }
 
 function initGameNavigation() {
@@ -123,6 +140,13 @@ function storeSearchUrl(site, card) {
     query = [query, set, number == null ? '' : String(number).replace(/^0+(?=\d)/, '')].filter(Boolean).join(' ');
   }
   return site.link(encodeURIComponent(query), game);
+}
+
+function storeCardUrl(site, card) {
+  if (site.category === 'reference') return storeSearchUrl(site, card);
+  const params = new URLSearchParams({ store: site.id, game: card.game || CardData.game, name: card.name,
+    set: card.collection?.name || card.set_name || '', number: card.number ?? card.collector_number ?? '', rarity: card.rarity || '' });
+  return `/api/store-link?${params}`;
 }
 
 function renderSidebar() {

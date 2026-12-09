@@ -5,6 +5,7 @@ let artsError = null;
 let artsController = null;
 
 function getEditionKey(card) {
+  if (['onepiece', 'yugioh'].includes(card.game)) return JSON.stringify([card.game, card.source, card.id]);
   const set = card.collection?.id;
   const number = card.number;
   // Translations have different card IDs but share a set and collector number.
@@ -96,6 +97,7 @@ function renderArtsGallery() {
       image.alt = face.name;
       image.loading = 'lazy';
       image.decoding = 'async';
+      handleCardImageError(image, card);
       link.appendChild(image);
     });
     const caption = document.createElement('figcaption');

@@ -59,3 +59,18 @@ test('frontend limits visible-card lookups to two requests and keeps failure res
   await Promise.all(jobs); assert.equal(maximum, 2);
   assert.equal(cards[0].prices, undefined);
 });
+
+test('headline price is the lowest confirmed CAD offer in stock among selected stores', () => {
+  const vm = require('node:vm'), fs = require('node:fs');
+  let selected = ['a', 'b'];
+  const context = vm.createContext({ getSelected: () => selected, Date, URLSearchParams });
+  vm.runInContext(fs.readFileSync('js/store-prices.js', 'utf8') + '\nglobalThis.prices = StorePrices;', context);
+  const offer = { storeId: 'a', price: 4, currency: 'CAD', available: true, url: 'https://store.example/products/one' };
+  const card = { _storePriceData: { offers: [offer, { ...offer, storeId: 'b', price: 2 },
+    { ...offer, price: 0.01, available: false }, { ...offer, price: 0.5, currency: 'USD' },
+    { ...offer, storeId: 'unselected', price: 1 }, { ...offer, price: -1 }, { ...offer, price: 0.1, url: 'javascript:bad()' }] } };
+  assert.equal(context.prices.main(card).value, 2);
+  selected = ['a']; assert.equal(context.prices.main(card).value, 4);
+  selected = []; assert.equal(context.prices.main(card), null);
+  assert.equal(context.prices.main({ prices: { usd: '100' } }), null);
+});

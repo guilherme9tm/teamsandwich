@@ -12,7 +12,7 @@ async function waitFor(predicate, message) {
   const deadline = Date.now() + 6000;
   while (!predicate()) { if (Date.now() > deadline) throw new Error(`Timed out: ${message}`); await new Promise(resolve => setTimeout(resolve, 20)); }
 }
-function page(file, query = '', { failure = false, pokemonFailure = false, disablePokemon = false, searchPages = null, rateFailure = false, lang = null, local = {}, standingsData = standings } = {}) {
+function page(file, query = '', { failure = false, pokemonFailure = false, disablePokemon = false, searchPages = null, rateFailure = false, lang = null, local = {}, standingsData = standings, ygoMissingPrintingPrice = false, storeOffers = null } = {}) {
   const html = fs.readFileSync(file, 'utf8');
   const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(match => match[1]);
   const errors = []; const requests = [];
@@ -28,11 +28,20 @@ function page(file, query = '', { failure = false, pokemonFailure = false, disab
         requests.push(String(url));
         if (url === 'data/stores.json') return Response.json(JSON.parse(fs.readFileSync('data/stores.json', 'utf8')));
         if (url === 'data/store-health.json') return Response.json({});
+        if (url === 'data/onepiece-set-images.json') return Response.json(JSON.parse(fs.readFileSync(url, 'utf8')));
+        if (url.startsWith('/api/store-price?')) {
+          if (storeOffers) return Response.json({ offers: storeOffers });
+          const params = new URL(url, 'http://localhost').searchParams;
+          const id = params.get('printingId');
+          const raw = (searchPages?.flatMap(page => page.data) || [baseCard, otherCard]).find(card => card.id === id);
+          const amount = params.get('game') === 'pokemon' ? 1.75 : raw ? raw.prices?.usd == null ? null : Number(raw.prices.usd) * 1.4 : 2.8;
+          return Response.json({ offers: amount == null ? [] : [{ storeId: '401games', storeName: '401 Games', currency: 'CAD', available: true, price: amount, url: 'https://store.401games.ca/products/test-card', variant: 'NM' }] });
+        }
         if (url.includes('optcgapi.com/api/allSets/')) return Response.json([{ set_id: 'OP-01', set_name: 'Romance Dawn' }]);
         if (url.includes('optcgapi.com/api/allDecks/')) return Response.json([{ structure_deck_id: 'ST-01', structure_deck_name: 'Straw Hat Crew' }]);
-        if (url.includes('optcgapi.com')) return Response.json([{ card_set_id: 'OP01-001', card_image_id: 'OP01-001', card_name: 'Roronoa Zoro', set_id: 'OP-01', set_name: 'Romance Dawn', rarity: 'L', market_price: 2 }]);
-        if (url.includes('ygoprodeck.com/api/v7/cardsets.php')) return Response.json([{ set_name: 'Starter Deck Yugi', num_of_cards: 50 }]);
-        if (url.includes('ygoprodeck.com')) return Response.json({ data: [{ id: 46986414, name: 'Dark Magician', card_images: [{ id: 46986414 }], card_sets: [{ set_name: 'Starter Deck Yugi', set_code: 'SDY-006', set_rarity: 'Ultra Rare', set_price: '2' }] }] });
+        if (url.includes('optcgapi.com')) return Response.json([{ card_set_id: 'OP01-001', card_image_id: 'OP01-001', card_image: 'https://optcgapi.com/media/static/Card_Images/OP01-001.jpg', card_name: 'Roronoa Zoro', set_id: 'OP-01', set_name: 'Romance Dawn', rarity: 'L', market_price: 2 }]);
+        if (url.includes('ygoprodeck.com/api/v7/cardsets.php')) return Response.json([{ set_name: 'Starter Deck Yugi', set_code: 'SDY', set_image: 'https://images.ygoprodeck.com/images/sets/SDY.jpg', num_of_cards: 50 }]);
+        if (url.includes('ygoprodeck.com')) return Response.json({ data: [{ id: 46986414, name: 'Dark Magician', card_images: [{ id: 46986414 }], card_prices: [{ tcgplayer_price: '3' }], card_sets: [{ set_name: 'Starter Deck Yugi', set_code: 'SDY-006', set_rarity: 'Ultra Rare', set_price: ygoMissingPrintingPrice ? '0' : '2' }] }] });
         if (url.includes('bankofcanada.ca')) return rateFailure ? new Response('', { status: 503 })
           : Response.json({ observations: [{ d: new Date().toISOString().slice(0, 10), FXUSDCAD: { v: '1.40' }, FXEURCAD: { v: '1.50' } }] });
         if (url.includes('play.limitlesstcg.com')) return Response.json(url.includes('/standings') ? standingsData : [tournament]);
@@ -164,6 +173,7 @@ test('catalog defaults to 45 cards and descending prices, including after cleari
     const document = dom.window.document;
     await waitFor(() => document.querySelectorAll('#resultado .card').length === 4, 'priced catalog');
     const order = () => [...document.querySelectorAll('#resultado .card')].map(card => card.dataset.printingId);
+    await waitFor(() => order()[0] === 'expensive', 'retailer price sort');
     assert.equal(document.getElementById('perPageSelect').value, '45');
     assert.equal(document.getElementById('searchInfo').hidden, true);
     assert.deepEqual(order(), ['expensive', 'middle', 'cheap', 'unknown']);
@@ -190,7 +200,9 @@ test('pagination fetches more cards on demand without a load-more button', async
   try {
     const document = dom.window.document;
     await waitFor(() => document.querySelectorAll('#resultado .card-img-link').length === 45, 'first page');
-    assert.equal(document.querySelector('#searchLoadControls button').textContent, 'Load all pages');
+    assert.equal(document.querySelector('#searchLoadControls button'), null);
+    assert.equal(document.getElementById('searchLoadControls').hidden, true);
+    assert.ok(!document.getElementById('searchLoadControls').textContent.includes('Filtering/sorting only loaded cards'));
     assert.equal(requests.filter(url => url.includes('/cards/search?')).length, 1);
     const next = document.querySelector('#pageNav .arrow-btn:last-of-type');
     assert.equal(next.disabled, false);
@@ -216,6 +228,55 @@ test('catalog failures expose a working retry and clear skeletons', async () => 
     current.allowSearch(); document.querySelector('#searchLoadControls button').click();
     await waitFor(() => document.querySelector('.card-img-link'), 'retry result'); assert.deepEqual(current.errors, []);
   } finally { current.dom.window.close(); }
+});
+
+test('catalog and detail headline prices use the cheapest selected in-stock retailer, not the market reference', async () => {
+  const offer = { storeId: '401games', storeName: '401 Games', currency: 'CAD', available: true, price: 4.25, url: 'https://store.401games.ca/products/test-card', variant: 'NM' };
+  const storeOffers = [offer, { ...offer, storeId: 'cardbrawlers', storeName: 'Card Brawlers', price: 1.99, url: 'https://cardbrawlers.com/products/test-card' },
+    { ...offer, price: 0.25, available: false }, { ...offer, price: 0.01, currency: 'USD' }];
+  const catalog = page('card.html', '?game=onepiece&set=OP-01', { storeOffers });
+  const details = page('card-detail.html', '?game=onepiece&id=sets~OP01-001~OP01-001', { storeOffers });
+  try {
+    await waitFor(() => catalog.dom.window.document.querySelector('.card-price')?.textContent.includes('1.99'), 'catalog store minimum');
+    await waitFor(() => details.dom.window.document.querySelector('.primary-price-panel > strong')?.textContent.includes('1.99'), 'detail store minimum');
+    assert.match(catalog.dom.window.document.querySelector('.card-price').title, /Card Brawlers/);
+    assert.match(details.dom.window.document.querySelector('.store-price-source').textContent, /Card Brawlers/);
+    const checkbox = catalog.dom.window.document.querySelector('#storeList input[value="cardbrawlers"]');
+    checkbox.checked = false; checkbox.dispatchEvent(new catalog.dom.window.Event('change', { bubbles: true }));
+    await waitFor(() => catalog.dom.window.document.querySelector('.card-price')?.textContent.includes('4.25'), 'minimum after store deselection');
+    assert.deepEqual([...catalog.errors, ...details.errors], []);
+  } finally { catalog.dom.window.close(); details.dom.window.close(); }
+});
+
+test('next-page intent prefetches once without changing visible cards and reuses the result on navigation', async () => {
+  const first = Array.from({ length: 45 }, (_, index) => ({ ...baseCard, id: `first-${index}`, name: `Card ${index}` }));
+  const second = Array.from({ length: 45 }, (_, index) => ({ ...baseCard, id: `next-${index}`, name: `Next ${index}` }));
+  const { dom, requests, errors } = page('card.html', '', { searchPages: [
+    { data: first, has_more: true, total_cards: 135 },
+    { data: second, has_more: true, total_cards: 135 },
+    { data: [{ ...baseCard, id: 'last' }], has_more: false, total_cards: 135 }
+  ] });
+  try {
+    const document = dom.window.document;
+    await waitFor(() => document.querySelectorAll('#resultado .card-img-link').length === 45, 'first visible page');
+    // Wait for initial rates/stores to settle, then observe optional loading.
+    await dom.window.eval('CardPrices.ready');
+    await dom.window.loadStores();
+    const image = document.querySelector('#resultado .card-img-link');
+    const next = document.querySelector('#pageNav .arrow-btn:last-of-type');
+    next.dispatchEvent(new dom.window.Event('pointerenter'));
+    next.dispatchEvent(new dom.window.Event('focus'));
+    await waitFor(() => requests.filter(url => url.includes('/cards/search?')).length === 2, 'one prefetched page');
+    assert.equal(document.querySelector('#resultado .card-img-link'), image);
+    assert.equal(document.querySelector('.card-skeleton'), null);
+    await dom.window.loadNextCards();
+    assert.equal(document.querySelector('#resultado .card-img-link'), image);
+    await dom.window.goToPage(2);
+    assert.equal(document.querySelector('.card-img-link').title, 'Next 0');
+    assert.equal(requests.filter(url => url.includes('/cards/search?')).length, 2);
+    assert.equal(document.getElementById('searchLoadControls').hidden, true);
+    assert.deepEqual(errors, []);
+  } finally { dom.window.close(); }
 });
 test('game selector disables Pokémon when no validated adapter is registered', async () => {
   const { dom, errors } = page('card.html', '', { disablePokemon: true });
@@ -244,11 +305,18 @@ test('Pokémon retailer links follow enriched printings and keep store preferenc
   let reopened;
   try {
     const document = dom.window.document;
-    await waitFor(() => document.querySelector('.card-price')?.textContent.includes('1.75'), 'enriched Pokémon card');
+    await waitFor(() => {
+      const link = document.querySelector('.card [data-store-id="401games"]');
+      return link && new URL(link.href).searchParams.get('set') === 'Twilight Masquerade';
+    }, 'enriched Pokémon printing');
     const links = [...document.querySelectorAll('.card [data-store-id]')];
     assert.deepEqual(links.map(link => link.dataset.storeId).sort(), JSON.parse(fs.readFileSync('data/stores.json', 'utf8')).filter(site => site.active && site.games.includes('pokemon') && site.searchUrlTemplate.pokemon).map(site => site.id).sort());
     for (const link of links.filter(link => link.dataset.storeId !== 'tcgplayer')) {
-      assert.equal(new URL(link.href).searchParams.get('q'), 'Tangela Twilight Masquerade 1');
+      const target = new URL(link.href);
+      assert.equal(target.pathname, '/api/store-link');
+      assert.equal(target.searchParams.get('name'), 'Tangela');
+      assert.equal(target.searchParams.get('set'), 'Twilight Masquerade');
+      assert.equal(Number(target.searchParams.get('number')), 1);
       assert.equal(link.target, '_blank'); assert.equal(link.rel, 'noopener noreferrer');
     }
     assert.equal(document.querySelector('#storeList input[value="cardhoarder"]'), null);
@@ -275,8 +343,11 @@ test('Pokémon details offer Canadian store searches without representing conver
     assert.equal(links.length, JSON.parse(fs.readFileSync('data/stores.json', 'utf8')).filter(site => site.active && site.games.includes('pokemon') && site.searchUrlTemplate.pokemon).length);
     assert.match(document.querySelector('.detail-stores-section h3').textContent, /Canadian stores/);
     assert.match(document.querySelector('.detail-stores-title-group p').textContent, /not a store quote/);
-    assert.equal(document.querySelector('.primary-price-panel > strong').textContent, 'Price unavailable');
-    assert.equal(new URL(links.find(link => link.dataset.storeId === 'facetoface').href).searchParams.get('q'), 'Tangela Twilight Masquerade 1');
+    await waitFor(() => document.querySelector('.primary-price-panel > strong').textContent.includes('1.75'), 'retailer price');
+    const target = new URL(links.find(link => link.dataset.storeId === 'facetoface').href);
+    assert.equal(target.pathname, '/api/store-link');
+    assert.equal(target.searchParams.get('name'), 'Tangela');
+    assert.equal(target.searchParams.get('set'), 'Twilight Masquerade');
     const build = dom.window.eval('storeSearchUrl');
     const site = dom.window.eval('sites.find(site => site.id === "silvergoblin")');
     const name = 'Mr. Mime & Friends + #1 /?';
@@ -352,14 +423,13 @@ test('details keep missing regular price unavailable and load per-printing compa
   } finally { dom.window.close(); }
 });
 
-test('exchange failures keep CAD prices unavailable while store buttons remain usable', async () => {
+test('exchange failures keep market estimates unavailable while CAD store prices remain usable', async () => {
   const { dom, errors } = page('card-detail.html', '?id=first-print', { rateFailure: true });
   try {
     const document = dom.window.document;
-    await waitFor(() => document.querySelector('.primary-price-panel'), 'detail with unavailable exchange rate');
-    assert.equal(document.querySelector('.primary-price-panel > strong').textContent, 'Price unavailable');
+    await waitFor(() => document.querySelector('.primary-price-panel > strong')?.textContent.includes('2.80'), 'CAD retailer price without exchange rate');
     assert.equal(document.querySelector('.exchange-rate-note').textContent, 'CAD conversion unavailable');
-    assert.ok(document.querySelector('.detail-store-item').href.startsWith('https://'));
+    assert.equal(new URL(document.querySelector('.detail-store-item').href).pathname, '/api/store-link');
     assert.ok(!document.querySelector('.variant-prices').textContent.includes('null'));
     assert.deepEqual(errors, []);
   } finally { dom.window.close(); }
@@ -623,22 +693,60 @@ test('expanded games render directories, exact printing details and no Magic leg
       assert.equal(catalog.dom.window.document.querySelector('.catalog-nav [data-i18n="competitive"]'), null);
       assert.match(details.dom.window.document.querySelector('.primary-price-panel > strong').textContent, /2\.80/);
       assert.match(catalog.dom.window.document.querySelector('.card-price').textContent, /2\.80/);
-      if (game === 'yugioh') assert.match(catalog.dom.window.document.querySelector('.card-img-link img').getAttribute('src'), /46986414\.jpg$/);
+      if (game === 'onepiece') {
+        assert.match(directory.dom.window.document.querySelector('#pokemonSets .set-symbol img').getAttribute('src'), /^assets\/images\/onepiece\/sets\/OP-01\./);
+        for (const [dom, selector] of [[catalog.dom, '.card-img-link img'], [details.dom, '.detail-card-img']]) {
+          const image = dom.window.document.querySelector(selector);
+          image.dispatchEvent(new dom.window.Event('error'));
+          assert.equal(image.getAttribute('src'), 'https://en.onepiece-cardgame.com/images/cardlist/card/OP01-001.png');
+          image.dispatchEvent(new dom.window.Event('error'));
+          assert.equal(image.isConnected, false);
+          assert.ok(dom.window.document.querySelector('.card-image-placeholder'));
+        }
+        for (const id of ['401games', 'cardbrawlers', 'omggames', 'locallegends']) {
+          const logo = details.dom.window.document.querySelector(`[data-store-id="${id}"] img`);
+          assert.ok(logo, `One Piece store logo: ${id}`);
+          assert.match(logo.getAttribute('src'), /^assets\/images\/stores\//);
+        }
+      }
+      if (game === 'yugioh') {
+        assert.match(catalog.dom.window.document.querySelector('.card-img-link img').getAttribute('src'), /46986414\.jpg$/);
+        const symbol = directory.dom.window.document.querySelector('#pokemonSets .set-symbol');
+        const image = symbol.querySelector('img');
+        assert.equal(image.getAttribute('src'), '/api/yugioh/sets/SDY.jpg');
+        image.dispatchEvent(new directory.dom.window.Event('load'));
+        assert.equal(image.style.visibility, 'visible'); assert.equal(symbol.querySelector('span').hidden, true);
+        image.dispatchEvent(new directory.dom.window.Event('error'));
+        assert.equal(symbol.querySelector('span').hidden, false); assert.equal(symbol.textContent, 'SDY');
+      }
       assert.deepEqual([...directory.errors, ...details.errors, ...catalog.errors], []);
     } finally { directory.dom.window.close(); details.dom.window.close(); catalog.dom.window.close(); }
   }
 });
 
-test('load-all consumes remaining remote pages and store filters preserve hidden selections', async () => {
+test('missing store offers never fall back to Yu-Gi-Oh market references in the headline price', async () => {
+  const catalog = page('card.html', '?game=yugioh&set=Starter%20Deck%20Yugi', { ygoMissingPrintingPrice: true, lang: 'pt', storeOffers: [] });
+  const details = page('card-detail.html', '?game=yugioh&id=46986414~SDY-006~Ultra%2520Rare', { ygoMissingPrintingPrice: true, lang: 'pt', storeOffers: [] });
+  try {
+    await waitFor(() => catalog.dom.window.document.querySelector('.card-price'), 'fallback catalog price');
+    await waitFor(() => details.dom.window.document.querySelector('.primary-price-panel > strong'), 'fallback detail price');
+    for (const text of [catalog.dom.window.document.querySelector('.card-price').textContent, details.dom.window.document.querySelector('.primary-price-panel > strong').textContent]) {
+      assert.equal(text, catalog.dom.window.eval("I18N.t('priceUnavailable')"));
+    }
+    assert.deepEqual([...catalog.errors, ...details.errors], []);
+  } finally { catalog.dom.window.close(); details.dom.window.close(); }
+});
+
+test('store filters preserve hidden selections without bulk-loading the catalog', async () => {
   const { dom, requests, errors } = page('card.html', '', { searchPages: [
     { data: [baseCard], has_more: true, total_cards: 2 },
     { data: [otherCard], has_more: false, total_cards: 2 }
   ] });
   try {
     await waitFor(() => dom.window.document.querySelector('.card[data-printing-id]') && dom.window.document.querySelector('#storeList input[value="facetoface"]'), 'catalog and store directory');
-    await dom.window.loadAllCards();
-    assert.equal(dom.window.document.querySelectorAll('.card[data-printing-id]').length, 2);
-    assert.equal(requests.filter(url => url.includes('/cards/search?')).length, 2);
+    assert.equal(dom.window.document.querySelectorAll('.card[data-printing-id]').length, 1);
+    assert.equal(requests.filter(url => url.includes('/cards/search?')).length, 1);
+    assert.equal(dom.window.document.querySelector('#searchLoadControls button'), null);
     const name = dom.window.document.querySelector('.store-filters input');
     name.value = 'Silver Goblin'; name.dispatchEvent(new dom.window.Event('input'));
     assert.equal(dom.window.document.querySelectorAll('#storeList input[type="checkbox"]').length, 1);

@@ -6,36 +6,38 @@ function createYugiohImages({ root, fetchImpl = fetch, interval = 250 }) {
   const pending = new Map(), failures = new Map();
   const directory = path.join(root, '.cache', 'yugioh-images');
   let queue = Promise.resolve(), nextStart = 0;
-  return async function getImage(id) {
-    if (!/^[1-9]\d{0,9}$/.test(id)) throw Object.assign(new Error('invalidQuery'), { status: 400 });
-    for (const file of [path.join(root, 'assets', 'images', 'yugioh', `${id}.jpg`), path.join(directory, `${id}.jpg`)]) {
+  return async function getImage(id, kind = 'cards') {
+    if (!['cards', 'sets'].includes(kind) || !(kind === 'cards' ? /^[1-9]\d{0,9}$/ : /^[A-Za-z0-9_-]{1,40}$/).test(id)) throw Object.assign(new Error('invalidQuery'), { status: 400 });
+    const key = `${kind}/${id}`;
+    const cacheDirectory = kind === 'cards' ? directory : path.join(directory, 'sets');
+    for (const file of [path.join(root, 'assets', 'images', 'yugioh', ...(kind === 'sets' ? ['sets'] : []), `${id}.jpg`), path.join(cacheDirectory, `${id}.jpg`)]) {
       try { return await fs.readFile(file); } catch (error) { if (error.code !== 'ENOENT') throw error; }
     }
-    if (failures.get(id)?.until > Date.now()) throw Object.assign(new Error('sourceUnavailable'), { status: failures.get(id).status });
-    if (!pending.has(id)) {
+    if (failures.get(key)?.until > Date.now()) throw Object.assign(new Error('sourceUnavailable'), { status: failures.get(key).status });
+    if (!pending.has(key)) {
       if (pending.size >= 100) throw Object.assign(new Error('sourceBusy'), { status: 503 });
       const task = queue.then(async () => {
         await new Promise(resolve => setTimeout(resolve, Math.max(0, nextStart - Date.now())));
         nextStart = Date.now() + interval;
-        const response = await fetchImpl(`https://images.ygoprodeck.com/images/cards/${id}.jpg`, { signal: AbortSignal.timeout(15000), redirect: 'error' });
+        const response = await fetchImpl(`https://images.ygoprodeck.com/images/${kind}/${id}.jpg`, { signal: AbortSignal.timeout(15000), redirect: 'error' });
         if (!response.ok) throw Object.assign(new Error('sourceUnavailable'), { status: response.status === 404 ? 404 : 502 });
         if (!response.headers.get('content-type')?.startsWith('image/jpeg')) throw new Error('invalidResponse');
         const data = Buffer.from(await response.arrayBuffer());
         if (data.length > 2 * 1024 * 1024 || data.length < 3 || data[0] !== 0xff || data[1] !== 0xd8 || data[2] !== 0xff) throw new Error('invalidResponse');
-        await fs.mkdir(directory, { recursive: true });
-        const file = path.join(directory, `${id}.jpg`);
+        await fs.mkdir(cacheDirectory, { recursive: true });
+        const file = path.join(cacheDirectory, `${id}.jpg`);
         await fs.writeFile(`${file}.tmp`, data);
         await fs.rename(`${file}.tmp`, file);
         return data;
       }).catch(error => {
         if (failures.size >= 300) failures.delete(failures.keys().next().value);
-        failures.set(id, { until: Date.now() + 60000, status: error.status || 502 });
+        failures.set(key, { until: Date.now() + 60000, status: error.status || 502 });
         throw error;
       });
       queue = task.catch(() => {});
-      pending.set(id, task.finally(() => pending.delete(id)));
+      pending.set(key, task.finally(() => pending.delete(key)));
     }
-    return pending.get(id);
+    return pending.get(key);
   };
 }
 module.exports = { createYugiohImages };

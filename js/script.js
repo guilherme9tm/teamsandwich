@@ -245,7 +245,7 @@ function releasedSets(sets) {
 let heroPrices = [];
 function updateHeroPrices() {
   heroPrices.forEach(({ element, card }) => {
-    element.textContent = CardPrices.format(CardPrices.main(card), I18N.current) || I18N.t('priceUnavailable');
+    StorePrices.paintPrice(element, card);
   });
 }
 async function loadHeroCards() {
@@ -284,12 +284,13 @@ async function loadHeroCards() {
       if (url && /^(?:https:\/\/|assets\/images\/)/i.test(url)) {
         const img = document.createElement('img'); img.alt = card.name; img.width = 488; img.height = 680; img.decoding = 'async';
         img.onload = () => frame.classList.add('has-image');
-        img.onerror = () => { img.remove(); frame.classList.remove('has-image'); I18N.bind(fallback, 'imageUnavailable'); };
+        handleCardImageError(img, card, () => { img.remove(); frame.classList.remove('has-image'); I18N.bind(fallback, 'imageUnavailable'); });
         img.src = url; frame.append(img);
       } else I18N.bind(fallback, 'imageUnavailable');
       const name = document.createElement('span'); name.className = 'hero-card-name'; name.textContent = card.name;
       const price = document.createElement('strong'); price.className = 'hero-card-price';
       heroPrices.push({ element: price, card });
+      void StorePrices.get(card).then(data => { card._storePriceData = data; updateHeroPrices(); });
       item.append(frame, name, price); grid.append(item);
     });
     updateHeroPrices();
@@ -354,3 +355,4 @@ document.addEventListener("DOMContentLoaded", () => {
 
 
 window.addEventListener('storesChanged', renderHomeStores);
+window.addEventListener('storesChanged', updateHeroPrices);

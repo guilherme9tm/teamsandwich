@@ -13,7 +13,7 @@ let remoteTotal = null;
 let resolvedSearchName = null;
 let fuzzySuggestion = null;
 let pendingSearchReset = false;
-let loadingAll = false;
+let prefetchedSearch = null;
 let searchController = new AbortController();
 const importMode = searchParams.get('source') === 'file';
 const pokemonSetDirectory = CardData.game !== 'mtg' && !importMode && !['name', 'set', 'category'].some(key => searchParams.get(key));
@@ -25,20 +25,16 @@ function hasMoreMain() {
 function renderLoadControls() {
   const controls = document.getElementById('searchLoadControls');
   if (!controls) return;
-  if (pokemonSetDirectory) { controls.hidden = true; return; }
   controls.replaceChildren();
+  controls.hidden = true;
+  if (pokemonSetDirectory) return;
   const message = document.createElement('p');
   if (loadError) {
     message.className = 'load-error';
     message.textContent = I18N.t(loadError.code || loadError.message || 'sourceUnavailable');
-  } else if (isLoadingCards) message.textContent = I18N.t('loading');
-  else if (hasMoreMain() || sideboardOffset < sideboardEntries.length) {
-    const total = importMode ? mainEntries.length + sideboardEntries.length : remoteTotal ?? I18N.t('unknownTotal');
-    message.textContent = `${I18N.t('filtersLoadedOnly')} ${allCards.length} / ${total}`;
-  }
+  } else if (isLoadingCards && !allCards.length) message.textContent = I18N.t('loading');
   else if (!allCards.length && !hasMoreMain() && !sideboardEntries.length) message.textContent = I18N.t('emptyResults');
-  else if (allCards.length) message.textContent = `${allCards.length} / ${remoteTotal ?? allCards.length}`;
-  controls.appendChild(message);
+  if (message.textContent) controls.appendChild(message);
   if (fuzzySuggestion) {
     const suggestion = document.createElement('p'); suggestion.textContent = `${I18N.t('didYouMean')} ${fuzzySuggestion}?`; controls.append(suggestion);
   }
@@ -51,20 +47,17 @@ function renderLoadControls() {
     element.onclick = action;
     controls.appendChild(element);
   }
-  if (hasMoreMain() && !loadingAll && !loadError) button(I18N.t('loadAll'), loadAllCards);
-  if (loadingAll) {
-    const stop = document.createElement('button'); stop.textContent = I18N.t('stopLoading'); stop.onclick = () => { loadingAll = false; searchController.abort(); }; controls.append(stop);
-  }
   if (loadError && retryLoad) button(I18N.t('retry'), retryLoad);
   if (sideboardOffset < sideboardEntries.length && !(loadError && retryLoad === loadSideboard)) {
     button(`${I18N.t('loadSideboard')} (${sideboardEntries.length - sideboardOffset})`, loadSideboard);
   }
+  controls.hidden = !controls.childElementCount;
   renderPagination();
 }
 
 function appendCards(cards) {
   allCards.push(...cards);
-  applyFilters(false);
+  applyFilters(false, true);
   updateSearchTitles();
 }
 
@@ -116,8 +109,10 @@ async function loadNextCards() {
           if (match.metadata.fuzzyMatch) fuzzySuggestion = match.name;
         } catch (error) { if (error.status !== 404) throw error; resolvedSearchName = ''; }
       }
-      const result = await CardData.provider().search({ query: typeof Lands !== 'undefined' && Lands.active ? Lands.query() : (resolvedSearchName ? `!"${resolvedSearchName.replaceAll('"', '')}"` : CardData.normalizeQuery(searchParams.get('name'))),
-        set: typeof Lands !== 'undefined' && Lands.active ? null : searchParams.get('set'), category: searchParams.get('category'), filters: { rarity: activeRarityFilters, color: activeColorFilters, type: activeTypeFilters }, sort: activeSort, perPage: Math.min(perPage, 75), page: nextRemotePage, signal: searchController.signal });
+      const options = remoteSearchOptions();
+      const prefetched = prefetchedSearch?.key === JSON.stringify(options) && prefetchedSearch.controller === searchController ? await prefetchedSearch.promise : null;
+      prefetchedSearch = null;
+      const result = prefetched || await CardData.provider().search(options);
       nextRemotePage = result.nextPage;
       remoteTotal = result.total;
       const knownIds = new Set(allCards.map(card => card.id));
@@ -126,28 +121,30 @@ async function loadNextCards() {
   }, loadNextCards);
 }
 
+function remoteSearchOptions() {
+  return { query: typeof Lands !== 'undefined' && Lands.active ? Lands.query() : (resolvedSearchName ? `!"${resolvedSearchName.replaceAll('"', '')}"` : CardData.normalizeQuery(searchParams.get('name'))),
+    set: typeof Lands !== 'undefined' && Lands.active ? null : searchParams.get('set'), category: searchParams.get('category'),
+    filters: { rarity: activeRarityFilters, color: activeColorFilters, type: activeTypeFilters }, sort: activeSort,
+    perPage: Math.min(perPage, 75), page: nextRemotePage, signal: searchController.signal };
+}
+
+function prefetchNextCards() {
+  if (importMode || isLoadingCards || loadError || !hasMoreMain() || searchController.signal.aborted
+    || currentPage < Math.ceil(filteredCards.length / perPage)) return;
+  const options = remoteSearchOptions(), key = JSON.stringify(options);
+  if (prefetchedSearch?.key === key && prefetchedSearch.controller === searchController) return;
+  prefetchedSearch = { key, controller: searchController, promise: CardData.provider().search(options).catch(() => null) };
+}
+
 async function restartRemoteSearch() {
   if (importMode || CardData.game !== 'mtg') { applyFilters(); renderLoadControls(); return; }
-  loadingAll = false;
+  prefetchedSearch = null;
   searchController.abort();
   if (isLoadingCards) { pendingSearchReset = true; return; }
   searchController = new AbortController();
   allCards = []; filteredCards = []; currentPage = 1; nextRemotePage = 1; remoteTotal = null;
   await loadNextCards();
 }
-async function loadAllCards() {
-  if (isLoadingCards || loadingAll) return;
-  if (searchController.signal.aborted) searchController = new AbortController();
-  loadingAll = true;
-  try {
-    while (loadingAll && hasMoreMain() && !searchController.signal.aborted) {
-      const before = importMode ? mainOffset : nextRemotePage;
-      await loadNextCards();
-      if (loadError || (importMode ? mainOffset : nextRemotePage) === before) break;
-    }
-  } finally { loadingAll = false; renderLoadControls(); }
-}
-
 async function loadSideboard() {
   return withLoading(async () => {
     const cards = await loadImportBatch(sideboardEntries, sideboardOffset);

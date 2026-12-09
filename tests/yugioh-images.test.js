@@ -28,11 +28,25 @@ test('Yu-Gi-Oh images download once, survive server restart and are served as lo
     assert.deepEqual(await createYugiohImages({ root, fetchImpl })('123'), jpeg);
     assert.equal(calls, 1);
     assert.equal((await fetch(`${base}/api/yugioh/images/123.jpg`, { method: 'HEAD' })).status, 200);
-    assert.equal((await fetch(`${base}/api/yugioh/images/not-an-id.jpg`)).status, 404);
+    assert.equal((await fetch(`${base}/api/yugioh/images/not-an-id.jpg`)).status, 400);
   } finally {
     await new Promise(resolve => server.close(resolve));
     await fs.rm(root, { recursive: true, force: true });
   }
+});
+
+test('Yu-Gi-Oh set images use a separate persistent cache and a fixed upstream path', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'sandwich-ygo-'));
+  let calls = 0;
+  const get = createYugiohImages({ root, interval: 0, fetchImpl: async url => {
+    calls++; assert.equal(url, 'https://images.ygoprodeck.com/images/sets/SDY.jpg');
+    return new Response(Buffer.from([0xff, 0xd8, 0xff, 0xd9]), { headers: { 'Content-Type': 'image/jpeg' } });
+  } });
+  try {
+    await get('SDY', 'sets'); await get('SDY', 'sets'); assert.equal(calls, 1);
+    assert.ok((await fs.stat(path.join(root, '.cache/yugioh-images/sets/SDY.jpg'))).size > 0);
+    await assert.rejects(get('../SDY', 'sets')); await assert.rejects(get('SDY', 'cards'));
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 
 test('Yu-Gi-Oh image failures are cached and HTML is never stored as artwork', async () => {

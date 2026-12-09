@@ -1,0 +1,69 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { once } = require('node:events');
+const { createStoreLinks } = require('../server/store-links');
+const { createServer } = require('../server');
+const card = { game: 'yugioh', name: 'Cyber Dragon', set: 'Battles of Legend', number: 'BLC1-EN021', rarity: 'Ultra Rare' };
+const product = { title: 'Cyber Dragon - BLC1-EN021 - Ultra Rare', url: '/products/cyber-dragon-blc1-en021?tracking=1' };
+
+test('store links resolve exact products independently of price, stock and currency and cache requests', async () => {
+  let calls = 0;
+  const resolve = createStoreLinks({ fetchImpl: async () => { calls++; return Response.json({ resources: { results: { products: [product] } } }); } });
+  const results = await Promise.all([resolve('401games', card), resolve('401games', card)]);
+  assert.equal(results[0].direct, true);
+  assert.equal(results[0].url, 'https://store.401games.ca/products/cyber-dragon-blc1-en021');
+  await resolve('401games', card); assert.equal(calls, 1);
+});
+
+test('store links reject another card, printing, rarity and external URL', async () => {
+  for (const products of [
+    [{ ...product, title: 'Cyber Dragon Core - BLC1-EN021 - Ultra Rare' }],
+    [{ ...product, title: 'Cyber Dragon - BLC1-EN022 - Ultra Rare' }],
+    [{ ...product, title: 'Cyber Dragon - BLC1-EN021 - Secret Rare' }],
+    [{ ...product, url: 'https://evil.example/products/one' }],
+    [{ ...product, url: '//evil.example/products/one' }]
+  ]) {
+    const resolve = createStoreLinks({ fetchImpl: async () => Response.json({ resources: { results: { products } } }) });
+    const result = await resolve('401games', card);
+    assert.equal(result.direct, false); assert.match(result.url, /^https:\/\/store\.401games\.ca\/search\?/);
+  }
+});
+
+test('HTML storefront links are read without executing scripts and source failures retain search', async () => {
+  const resolve = createStoreLinks({ fetchImpl: async () => new Response('<a href="/products/cyber-dragon-blc1"><img alt="Cyber Dragon - BLC1-EN021 - Ultra Rare"></a>', { headers: { 'Content-Type': 'text/html' } }) });
+  assert.equal((await resolve('omggames', card)).url, 'https://www.omggames.ca/products/cyber-dragon-blc1');
+  const failed = createStoreLinks({ fetchImpl: async () => new Response('', { status: 429 }) });
+  assert.equal((await failed('401games', card)).direct, false);
+  await assert.rejects(failed('https://evil.example', card), error => error.status === 400);
+});
+
+test('numeric collector numbers also require the selected set', async () => {
+  const resolve = createStoreLinks({ fetchImpl: async () => Response.json({ resources: { results: { products: [
+    { title: 'Tangela - 001 - Different Set', url: '/products/tangela-wrong' },
+    { title: 'Tangela - 001 - Twilight Masquerade', url: '/products/tangela-correct' }
+  ] } } }) });
+  const result = await resolve('401games', { game: 'pokemon', name: 'Tangela', number: '001', set: 'Twilight Masquerade' });
+  assert.equal(result.url, 'https://store.401games.ca/products/tangela-correct');
+});
+
+test('One Piece regular cards do not redirect to a parallel artwork with the same printed code', async () => {
+  const resolve = createStoreLinks({ fetchImpl: async () => Response.json({ resources: { results: { products: [
+    { title: 'St. Shepherd Ju Peter (Parallel) (OP13-084) - Carrying On His Will', url: '/products/parallel' },
+    { title: 'St. Shepherd Ju Peter (OP13-084) - Carrying On His Will', url: '/products/regular' }
+  ] } } }) });
+  const card = { game: 'onepiece', name: 'St. Shepherd Ju Peter', number: 'OP13-084', set: 'Carrying On His Will' };
+  assert.equal((await resolve('cardbrawlers', card)).url, 'https://cardbrawlers.com/products/regular');
+  assert.equal((await resolve('cardbrawlers', { ...card, name: 'St. Shepherd Ju Peter (084) (Parallel)' })).url, 'https://cardbrawlers.com/products/parallel');
+});
+
+test('store button route redirects to the confirmed card and validates input', async () => {
+  const server = createServer({ fetchImpl: async () => Response.json({ resources: { results: { products: [product] } } }) });
+  server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const response = await fetch(`${base}/api/store-link?${new URLSearchParams({ store: '401games', ...card })}`, { redirect: 'manual' });
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.get('location'), 'https://store.401games.ca/products/cyber-dragon-blc1-en021');
+    assert.equal((await fetch(`${base}/api/store-link?store=401games&game=yugioh`)).status, 400);
+  } finally { await new Promise(resolve => server.close(resolve)); }
+});

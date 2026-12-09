@@ -141,7 +141,7 @@ function renderCardDetailView(card) {
   }
 
   const priceRecords = CardPrices.entries(card);
-  const mainPrice = CardPrices.main(card);
+  const mainPrice = StorePrices.main(card);
 
   const statsHtml = (activeFace.power !== undefined && activeFace.toughness !== undefined)
     ? `<div class="detail-stat-pill">${I18N.t('powerToughness')} ${escapeHTML(activeFace.power)} / ${escapeHTML(activeFace.toughness)}</div>`
@@ -167,7 +167,7 @@ function renderCardDetailView(card) {
   const storesList = storesForGame(card.game);
   const storesHtml = storesList.map(site => {
     return `
-      <a href="${escapeHTML(storeSearchUrl(site, card))}" target="_blank" rel="noopener noreferrer" class="detail-store-item" data-store-id="${site.id}" aria-label="${I18N.t('searchAtStore')} ${escapeHTML(site.nome)}" title="${I18N.t('searchAtStore')} ${site.nome}">
+      <a href="${escapeHTML(storeCardUrl(site, card))}" target="_blank" rel="noopener noreferrer" class="detail-store-item" data-store-id="${site.id}" aria-label="${I18N.t('viewCardAtStore')} ${escapeHTML(site.nome)}" title="${I18N.t('viewCardAtStore')} ${site.nome}">
         <div class="detail-store-left">
           ${site.logo ? `<img src="${site.logo}" alt="${site.nome}" class="detail-store-logo" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline';">` : ''}
           <span class="detail-store-name" style="${site.logo ? 'display:none;' : ''}">${site.nome}</span>
@@ -180,14 +180,14 @@ function renderCardDetailView(card) {
   const rarityKey = `rarity${rarityClass.charAt(0).toUpperCase() + rarityClass.slice(1)}`;
   const rarityName = card.game !== 'mtg' ? escapeHTML(card.rarity || I18N.t('unavailable'))
     : I18N.t(rarityKey);
-  const setSvgUri = card.set_uri ? `https://svgs.scryfall.io/sets/${encodeURIComponent(card.set)}.svg` : '';
+  const setSvgUri = card.metadata?.collectionImage || (card.set_uri ? `https://svgs.scryfall.io/sets/${encodeURIComponent(card.set)}.svg` : '');
 
   container.innerHTML = `
     <div class="detail-grid">
       
       <div class="detail-left-col">
         <div class="detail-card-frame">
-          <img src="${escapeHTML(imgUrl)}" alt="${escapeHTML(activeFace.name || card.name)}" decoding="async" class="detail-card-img" onerror="this.src='assets/images/IMG_6262.jpg'">
+          ${imgUrl ? `<img src="${escapeHTML(imgUrl)}" alt="${escapeHTML(activeFace.name || card.name)}" decoding="async" class="detail-card-img">` : `<span class="card-image-placeholder">${I18N.t('imageUnavailable')}</span>`}
         </div>
 
         ${isDoubleFaced ? `
@@ -229,7 +229,7 @@ function renderCardDetailView(card) {
         <section class="primary-price-panel">
           <span>${I18N.t('selectedPrinting')} · ${escapeHTML(card.set)} #${escapeHTML(card.collector_number)} · ${escapeHTML(card.lang || 'en')}</span>
           <strong>${CardPrices.format(mainPrice, I18N.current) || I18N.t('priceUnavailable')}</strong>
-          <small>${I18N.t('normal')} · CAD · ${escapeHTML(card.source)} / ${escapeHTML(mainPrice?.market || I18N.t('unavailable'))} · ${mainPrice?.updatedAt ? `${I18N.t('updatedAt')}: ${escapeHTML(new Date(mainPrice.updatedAt).toLocaleString(I18N.current))}` : I18N.t('sourceUpdateUnknown')}</small>
+          <small class="store-price-source">${I18N.t('lowestStorePrice')}${mainPrice ? ` · ${escapeHTML(mainPrice.storeName)} · ${escapeHTML(mainPrice.variant || '')}` : ''}</small>
           <small>${I18N.t('retrievedAt')}: ${card.fetchedAt ? escapeHTML(new Date(card.fetchedAt).toLocaleString(I18N.current)) : '—'}</small>
           <small class="exchange-rate-note">${CardPrices.rateDate ? `${I18N.t('cadEstimate')} · <a href="https://www.bankofcanada.ca/rates/exchange/daily-exchange-rates/" target="_blank" rel="noopener noreferrer">Bank of Canada</a> · ${CardPrices.rateDate}` : I18N.t('exchangeRateUnavailable')}</small>
           <div class="variant-prices">${priceRecords.map(price => `<div><b>${CardPrices.format(price, I18N.current) || I18N.t('priceUnavailable')}</b> · ${escapeHTML(price.variant)} · ${escapeHTML(price.market)}${price.updatedAt ? `<small>${I18N.t('updatedAt')}: ${escapeHTML(new Date(price.updatedAt).toLocaleString(I18N.current))}</small>` : ''}</div>`).join('')}</div>
@@ -276,6 +276,16 @@ function renderCardDetailView(card) {
     </div>
   `;
   document.getElementById('detailWishlistAction').append(createWishlistButton(card));
+  const cardImage = container.querySelector('.detail-card-img');
+  if (cardImage) handleCardImageError(cardImage, card);
+  void StorePrices.get(card).then(data => {
+    card._storePriceData = data;
+    if (currentCardData?.id !== card.id || !container.isConnected) return;
+    StorePrices.paintPrice(container.querySelector('.primary-price-panel > strong'), card);
+    const offer = StorePrices.best(card);
+    const label = container.querySelector('.store-price-source');
+    if (label) label.textContent = [I18N.t('lowestStorePrice'), offer?.storeName, offer?.variant].filter(Boolean).join(' · ');
+  });
 }
 
 window.addEventListener('languageChanged', () => {

@@ -325,6 +325,9 @@ for (const [lang, labels] of Object.entries({
 })) Object.assign(I18N.dict[lang], Object.fromEntries(['storeName', 'province', 'city', 'physicalStores', 'onlineStores', 'referenceSources', 'storeLinkUnavailable'].map((key, index) => [key, labels[index]])));
 
 for (const [lang, label] of Object.entries({ en: 'Did you mean:', pt: 'Você quis dizer:', es: 'Quisiste decir:', fr: 'Vouliez-vous dire :', de: 'Meinten Sie:' })) I18N.dict[lang].didYouMean = label;
+for (const [lang, label] of Object.entries({ en: 'General reference: {price}', pt: 'Referência geral: {price}', es: 'Referencia general: {price}', fr: 'Référence générale : {price}', de: 'Allgemeiner Richtpreis: {price}' })) I18N.dict[lang].generalPriceReference = label;
+for (const [lang, label] of Object.entries({ en: 'View card at', pt: 'Ver carta em', es: 'Ver carta en', fr: 'Voir la carte chez', de: 'Karte ansehen bei' })) I18N.dict[lang].viewCardAtStore = label;
+for (const [lang, label] of Object.entries({ en: 'Lowest store price', pt: 'Menor preço nas lojas', es: 'Menor precio en tiendas', fr: 'Prix boutique le plus bas', de: 'Niedrigster Shoppreis' })) I18N.dict[lang].lowestStorePrice = label;
 
 for (const [lang, labels] of Object.entries({
  en: ['Filtering/sorting only loaded cards:', 'total unknown', 'Load all pages', 'Stop loading'],

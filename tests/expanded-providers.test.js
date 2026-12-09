@@ -18,7 +18,11 @@ test('Yu-Gi-Oh printings expose their own prices and representative images witho
   assert.equal(a.metadata.reportedPrice.value, '2'); assert.equal(Prices.main(a).value, 2);
   assert.equal(Prices.main(b).value, 10); assert.equal(Prices.main(a).currency, 'USD');
   assert.equal(Prices.main(Yugioh.normalize(rawYgo)).value, 100);
-  assert.equal(Prices.main(Yugioh.normalize(rawYgo, { ...rawYgo.card_sets[0], set_price: '0.00' })), null);
+  const fallback = Yugioh.normalize(rawYgo, { ...rawYgo.card_sets[0], set_price: '0.00' });
+  assert.equal(Prices.main(fallback).value, 100);
+  assert.equal(Prices.main(fallback).generalReference, true);
+  assert.equal(fallback.metadata.priceScope, 'card');
+  assert.equal(Prices.main(a).generalReference, false);
   const provider = Yugioh.createProvider({ interval: 0, fetchImpl: async url => url === 'data/yugioh-images.json' ? Response.json({ 1: 'assets/images/yugioh/1.jpg' }) : Response.json({ data: [rawYgo] }) });
   assert.equal((await provider.get(a.id)).rarity, 'Rare');
   assert.deepEqual((await provider.collection([{ name: 'Dark Magician', set: 'Set A', number: 'A-001' }]))[0], null);
@@ -41,11 +45,54 @@ test('One Piece keeps parallel variants distinct and paginates actual API rows',
   assert.match(Prices.format(Prices.main(first.cards[0])), /1\.40/);
 });
 
+test('One Piece accepts source image URL forms and falls back to the exact official artwork only', () => {
+  for (const url of ['/media/static/Card_Images/OP01-001.jpg', 'http://www.optcgapi.com/media/static/Card_Images/OP01-001.jpg']) {
+    const card = OnePiece.normalize({ ...op('OP01-001', 2), card_image: url });
+    assert.match(card.images.normal, /^https:\/\/(?:www\.)?optcgapi.com\/media\//);
+    assert.equal(card.images.fallback, 'https://en.onepiece-cardgame.com/images/cardlist/card/OP01-001.png');
+  }
+  const parallel = OnePiece.normalize({ ...op('OP01-001_p1', 100), card_image: null });
+  assert.equal(parallel.images.normal, 'https://en.onepiece-cardgame.com/images/cardlist/card/OP01-001_p1.png');
+  assert.deepEqual(OnePiece.normalize({ ...op('OP01-001', 2), card_image: null }, 'promos').images, {});
+  assert.equal(OnePiece.normalize({ ...op('OP01-001', 2), card_image: 'https://evil.example/media/card.jpg' }).images.normal, 'https://en.onepiece-cardgame.com/images/cardlist/card/OP01-001.png');
+});
+
+test('One Piece collection artwork is local and promos use the working bulk endpoint', async () => {
+  const calls = [];
+  const provider = OnePiece.createProvider({ interval: 0, fetchImpl: async url => {
+    calls.push(url);
+    if (url === 'data/onepiece-set-images.json') return Response.json({ 'OP-01': { image: 'assets/images/onepiece/sets/OP-01.png' } });
+    if (url.endsWith('/allSets/')) return Response.json([{ set_id: 'OP-01', set_name: 'Romance Dawn' }]);
+    if (url.endsWith('/allDecks/')) return Response.json([]);
+    return Response.json([op('OP01-001', 2)]);
+  } });
+  const sets = await provider.sets();
+  assert.equal(sets[0].icon_svg_uri, 'assets/images/onepiece/sets/OP-01.png');
+  assert.equal(sets.find(set => set.code === 'family:promos').icon_svg_uri, 'assets/images/onepiece/logo.png');
+  const promos = await provider.search({ set: 'family:promos' });
+  assert.equal(promos.cards.length, 1);
+  assert.ok(calls.some(url => url.endsWith('/allPromos/')));
+  assert.ok(!calls.some(url => url.endsWith('/allPromoCards/')));
+});
+
 test('community providers reject missing and invalid prices rather than show free cards', () => {
   for (const value of [null, '', 'unavailable', -1, 0]) {
     assert.equal(Prices.main(OnePiece.normalize(op('OP01-001', value))), null);
-    assert.equal(Prices.main(Yugioh.normalize(rawYgo, { ...rawYgo.card_sets[0], set_price: value })), null);
+    assert.equal(Prices.main(Yugioh.normalize({ ...rawYgo, card_prices: [] }, { ...rawYgo.card_sets[0], set_price: value })), null);
   }
+});
+
+test('Yu-Gi-Oh collection images use source set artwork through the local cache route', async () => {
+  const provider = Yugioh.createProvider({ interval: 0, fetchImpl: async () => Response.json([
+    { set_name: 'Starter Deck: Yugi', set_code: 'SDY', set_image: 'https://images.ygoprodeck.com/images/sets/SDY.jpg' },
+    { set_name: 'Missing image', set_code: 'NONE' },
+    { set_name: 'Untrusted image', set_code: 'BAD', set_image: 'https://example.com/BAD.jpg' }
+  ]) });
+  const sets = await provider.sets();
+  assert.equal(sets[0].icon_svg_uri, '/api/yugioh/sets/SDY.jpg');
+  assert.equal(sets[0].code, 'Starter Deck: Yugi');
+  assert.equal(sets[0].symbol_code, 'SDY');
+  assert.equal(sets[1].icon_svg_uri, null); assert.equal(sets[2].icon_svg_uri, null);
 });
 test('community transport shares requests, respects cancellation and does not retry 429 before cooldown', async () => {
   let calls = 0;
@@ -55,4 +102,29 @@ test('community transport shares requests, respects cancellation and does not re
   assert.equal(calls, 1);
   const controller = new AbortController(); controller.abort();
   await assert.rejects(client.request('/three', { signal: controller.signal }), error => error.name === 'AbortError');
+});
+
+test('community transport recovers from a temporary network or server failure with one retry', async () => {
+  for (const failure of ['network', 'server']) {
+    let calls = 0;
+    const client = ProviderClient.create('https://example.com', { interval: 0, fetchImpl: async () => {
+      calls++;
+      if (calls === 1) { if (failure === 'network') throw new TypeError('fetch failed'); return new Response('', { status: 502 }); }
+      return Response.json({ data: ['recovered'] });
+    } });
+    assert.deepEqual(await client.request('/cards'), { data: ['recovered'] }); assert.equal(calls, 2);
+  }
+});
+
+test('One Piece search retains found cards when an unrelated category is unavailable', async () => {
+  const provider = OnePiece.createProvider({ interval: 0, fetchImpl: async url => {
+    if (url === 'data/onepiece-set-images.json') return Response.json({});
+    if (url.includes('/sets/filtered/')) return Response.json([op('OP01-001', 2)]);
+    if (url.includes('/promos/filtered/')) return new Response('', { status: 503 });
+    return Response.json([]);
+  } });
+  const result = await provider.search({ query: 'Zoro' });
+  assert.equal(result.cards.length, 1); assert.equal(result.partial, true); assert.equal(result.total, null);
+  const unavailable = OnePiece.createProvider({ interval: 0, fetchImpl: async url => url === 'data/onepiece-set-images.json' ? Response.json({}) : new Response('', { status: 503 }) });
+  await assert.rejects(unavailable.search({ set: 'OP-01' }), error => error.code === 'sourceUnavailable');
 });

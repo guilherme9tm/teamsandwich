@@ -22,8 +22,18 @@ const ProviderClient = (() => {
         const job = tail.then(async () => {
           if (cooldown > now()) throw new CardData.DataError('rateLimited', 429, Math.ceil((cooldown - now()) / 1000));
           let response;
-          try { response = await fetchImpl(base + path, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(timeout) }); }
-          catch { throw new CardData.DataError('sourceUnavailable'); }
+          for (let attempt = 0; attempt < 2; attempt++) {
+            try { response = await fetchImpl(base + path, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(timeout) }); }
+            catch (error) {
+              if (['AbortError', 'TimeoutError'].includes(error.name)) throw new CardData.DataError('requestTimeout');
+              if (attempt) throw new CardData.DataError('sourceUnavailable');
+            }
+            if (response && response.status < 500) break;
+            if (!attempt) {
+              await response?.body?.cancel().catch(() => {});
+              await new Promise(resolve => setTimeout(resolve, 350));
+            }
+          }
           if (response.status === 429) {
             const header = response.headers.get('retry-after');
             cooldown = now() + Math.max(1000, Number(header) * 1000 || Date.parse(header) - now() || 60000);

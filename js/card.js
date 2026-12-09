@@ -25,7 +25,7 @@ function renderCardElement(cardData, selected = getSelected(false)) {
   const currentLang = 'en';
   let img = getCardImageUrl(cardData, currentLang);
 
-  const price = CardPrices.main(cardData);
+  const price = StorePrices.main(cardData);
   const cad = CardPrices.format(price, I18N.current) || I18N.t('priceUnavailable');
 
   const card = document.createElement("div");
@@ -65,11 +65,11 @@ function renderCardElement(cardData, selected = getSelected(false)) {
   storesForGame(cardData.game).forEach(site => {
     if (!selected.includes(site.id)) return;
     const a = document.createElement("a");
-    a.href = storeSearchUrl(site, cardData);
+    a.href = storeCardUrl(site, cardData);
     a.dataset.storeId = site.id;
     a.target = "_blank";
     a.rel = 'noopener noreferrer';
-    a.title = `${I18N.t('searchAtStore')} ${site.nome}`;
+    a.title = `${I18N.t('viewCardAtStore')} ${site.nome}`;
     a.setAttribute('aria-label', a.title);
     const im = document.createElement("img");
     if (site.logo) im.src = site.logo;
@@ -85,6 +85,9 @@ function renderCardElement(cardData, selected = getSelected(false)) {
   links.appendChild(c2);
   extra.appendChild(links);
   card.appendChild(extra);
+  const cardImage = card.querySelector('.card-img-link img');
+  if (cardImage) handleCardImageError(cardImage, cardData);
+  StorePrices.paintPrice(card.querySelector('.card-price'), cardData);
   card.querySelector('.card-actions-row').append(createWishlistButton(cardData, { compact: true, feedbackTarget: card.querySelector('.card-feedback') }));
 
   return card;
@@ -110,10 +113,10 @@ async function enrichVisiblePrices(cards) {
         Object.assign(card, full);
         document.querySelectorAll('.card[data-printing-id]').forEach(element => {
           if (element.dataset.printingId !== card.id) return;
-          element.querySelector('.card-price').textContent = CardPrices.format(CardPrices.main(card), I18N.current) || I18N.t('priceUnavailable');
+          StorePrices.paintPrice(element.querySelector('.card-price'), card);
           element.querySelectorAll('[data-store-id]').forEach(link => {
             const site = storesForGame('pokemon').find(site => site.id === link.dataset.storeId);
-            if (site) link.href = storeSearchUrl(site, card);
+            if (site) link.href = storeCardUrl(site, card);
           });
         });
       } catch (error) { if (controller.signal.aborted || error.status === 429) return; }
@@ -218,6 +221,7 @@ function renderPage() {
   });
 
   void enrichVisiblePrices(pageCards);
+  void StorePrices.enrich(pageCards);
 
 }
 
@@ -316,6 +320,8 @@ function renderPagination() {
     nextBtn.setAttribute('aria-label', I18N.t('nextPage'));
     nextBtn.disabled = currentPage >= totalPages && (!moreAvailable || isLoadingCards);
     nextBtn.onclick = () => goToPage(currentPage + 1);
+    nextBtn.onpointerenter = prefetchNextCards;
+    nextBtn.onfocus = prefetchNextCards;
     navEl.appendChild(nextBtn);
 
     const info = document.createElement("span");
@@ -350,7 +356,8 @@ function getCardTypeLine(card) {
   return card.type_line || (card.card_faces && card.card_faces[0] ? card.card_faces[0].type_line : '') || '';
 }
 
-function applyFilters(resetPage = true) {
+function applyFilters(resetPage = true, preserveVisible = false) {
+  const visibleBefore = filteredCards.slice((currentPage - 1) * perPage, currentPage * perPage);
   let result = [...allCards].filter(c => !c._notFound);
   if (typeof Lands !== 'undefined') result = result.filter(Lands.matches);
   const notFound = allCards.filter(c => c._notFound);
@@ -392,16 +399,17 @@ function applyFilters(resetPage = true) {
   if (activeSort === 'alpha') {
     result.sort((a, b) => a.name.localeCompare(b.name));
   } else if (activeSort === 'price-asc') {
-    result.sort((a, b) => (CardPrices.toCAD(CardPrices.main(a))?.value ?? Infinity) - (CardPrices.toCAD(CardPrices.main(b))?.value ?? Infinity));
+    result.sort((a, b) => (StorePrices.main(a)?.value ?? Infinity) - (StorePrices.main(b)?.value ?? Infinity));
   } else if (activeSort === 'price-desc') {
-    result.sort((a, b) => (CardPrices.toCAD(CardPrices.main(b))?.value ?? -Infinity) - (CardPrices.toCAD(CardPrices.main(a))?.value ?? -Infinity));
+    result.sort((a, b) => (StorePrices.main(b)?.value ?? -Infinity) - (StorePrices.main(a)?.value ?? -Infinity));
   }
 
   filteredCards = [...result, ...notFound];
   if (resetPage) currentPage = 1;
   if (document.getElementById('perPageSelect')?.value === 'all') perPage = filteredCards.length || 45;
   currentPage = Math.min(currentPage, Math.max(1, Math.ceil(filteredCards.length / perPage)));
-  renderPage();
+  const visibleAfter = filteredCards.slice((currentPage - 1) * perPage, currentPage * perPage);
+  if (!preserveVisible || !visibleBefore.length || visibleBefore.length !== visibleAfter.length || visibleAfter.some((card, index) => card !== visibleBefore[index])) renderPage();
   renderPagination();
   updateFilterUI();
 }
@@ -586,4 +594,4 @@ window.addEventListener('languageChanged', () => {
 });
 
 window.addEventListener('pricesChanged', () => { if (allCards.length) applyFilters(false); });
-window.addEventListener('storesChanged', () => { if (allCards.length) renderPage(); });
+window.addEventListener('storesChanged', () => { if (allCards.length) applyFilters(false); });

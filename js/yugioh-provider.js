@@ -9,14 +9,14 @@ const YugiohCards = (() => {
     const image = localImage && /^assets\/images\/yugioh\/\d+\.jpg$/.test(localImage) ? localImage
       : Number.isSafeInteger(artworkId) && artworkId > 0 ? `/api/yugioh/images/${artworkId}.jpg` : null;
     const priceRecords = [];
-    function addPrice(raw, currency, market) {
+    function addPrice(raw, currency, market, generalReference = false) {
       if (raw == null || raw === '' || !Number.isFinite(Number(raw)) || Number(raw) <= 0) return;
-      priceRecords.push({ printingId: id, currency, variant: 'normal', market, value: Number(raw), source: 'ygoprodeck', updatedAt: null });
+      priceRecords.push({ printingId: id, currency, variant: 'normal', market, value: Number(raw), source: 'ygoprodeck', updatedAt: null, generalReference });
     }
     if (printing) addPrice(printing.set_price, 'USD', 'YGOPRODeck');
-    else {
-      addPrice(card.card_prices?.[0]?.tcgplayer_price, 'USD', 'TCGplayer');
-      addPrice(card.card_prices?.[0]?.cardmarket_price, 'EUR', 'Cardmarket');
+    if (!priceRecords.length) {
+      addPrice(card.card_prices?.[0]?.tcgplayer_price, 'USD', 'TCGplayer', !!printing);
+      addPrice(card.card_prices?.[0]?.cardmarket_price, 'EUR', 'Cardmarket', !!printing);
     }
     return CardData.normalizeCard({ id, game: 'yugioh', source: 'ygoprodeck', name: card.name,
       collection: { id: printing?.set_name || null, name: printing?.set_name || null },
@@ -25,7 +25,7 @@ const YugiohCards = (() => {
       fetchedAt: new Date().toISOString(), metadata: { lang: 'en', type_line: card.type || '', oracle_text: card.desc || '',
         sourceCardId: card.id, atk: card.atk, def: card.def, level: card.level, attribute: card.attribute,
         printings: card.card_sets || [], artworkIds: (card.card_images || []).map(image => image.id),
-        imageScope: printing ? 'representative' : 'card', priceScope: printing ? 'printing' : 'card',
+        imageScope: printing ? 'representative' : 'card', priceScope: printing && !priceRecords[0]?.generalReference ? 'printing' : 'card',
         reportedPrice: printing?.set_price == null ? null : { value: printing.set_price, currency: 'USD', printingId: id }, priceRecords } });
   }
   function createProvider(options = {}) {
@@ -68,7 +68,10 @@ const YugiohCards = (() => {
       async sets() {
         const data = await client.request('/cardsets.php', { ttl: 3600000 });
         if (!Array.isArray(data)) throw new CardData.DataError('invalidResponse', 502);
-        return data.map(set => ({ code: set.set_name, name: set.set_name, card_count: set.num_of_cards ?? null, released_at: set.tcg_date || null, set_type: 'expansion' }));
+        return data.map(set => ({ code: set.set_name, name: set.set_name, symbol_code: set.set_code,
+          icon_svg_uri: typeof set.set_image === 'string' && /^https:\/\/images\.ygoprodeck\.com\/images\/sets\/[A-Za-z0-9_-]+\.jpg$/.test(set.set_image)
+            ? `/api/yugioh/sets/${set.set_image.split('/').pop()}` : null,
+          card_count: set.num_of_cards ?? null, released_at: set.tcg_date || null, set_type: 'expansion' }));
       },
       async autocomplete(query, settings) { return [...new Set((await search({ query, ...settings })).cards.map(card => card.name))].slice(0, 8); },
       async collection(entries, settings) {
