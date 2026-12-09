@@ -187,11 +187,16 @@ const CardData = (() => {
 
   function createMtgProvider(client = createClient()) {
     const request = client.request;
-    async function search({ query, set, page = 1, prints = false, signal } = {}) {
+    async function search({ query, set, page = 1, prints = false, filters = {}, sort, signal } = {}) {
       query = normalizeQuery(query);
-      const q = set ? `set:${set}${query ? ` (${query})` : ''}` : (query || 'game:paper');
+      let q = set ? `set:${set}${query ? ` (${query})` : ''}` : (query || 'game:paper');
+      const group = values => `(${values.join(' or ')})`;
+      if (filters.rarity?.length) q += ` ${group(filters.rarity.map(value => `r:${value}`))}`;
+      if (filters.color?.length) q += ` ${group(filters.color.map(value => `c:${value.toLowerCase()}`))}`;
+      if (filters.type?.length) q += ` ${group(filters.type.map(value => `t:${value.toLowerCase()}`))}`;
       const params = new URLSearchParams({ q, page: String(page), unique: prints ? 'prints' : 'cards', order: prints ? 'released' : 'usd' });
-      params.set('dir', 'desc');
+      if (!prints && sort === 'alpha') params.set('order', 'name');
+      params.set('dir', sort === 'price-asc' || sort === 'alpha' ? 'asc' : 'desc');
       if (prints) {
         params.set('include_multilingual', 'false');
         params.set('include_variations', 'true');

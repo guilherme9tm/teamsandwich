@@ -12,6 +12,8 @@ let retryLoad = null;
 let remoteTotal = null;
 let resolvedSearchName = null;
 let fuzzySuggestion = null;
+let pendingSearchReset = false;
+let loadingAll = false;
 let searchController = new AbortController();
 const importMode = searchParams.get('source') === 'file';
 const pokemonSetDirectory = CardData.game === 'pokemon' && !importMode && !['name', 'set', 'category'].some(key => searchParams.get(key));
@@ -44,6 +46,10 @@ function renderLoadControls() {
     element.disabled = isLoadingCards;
     element.onclick = action;
     controls.appendChild(element);
+  }
+  if (hasMoreMain() && !loadingAll) button(I18N.t('loadAll'), loadAllCards);
+  if (loadingAll) {
+    const stop = document.createElement('button'); stop.textContent = I18N.t('stopLoading'); stop.onclick = () => { loadingAll = false; searchController.abort(); }; controls.append(stop);
   }
   if (loadError && retryLoad) button(I18N.t('retry'), retryLoad);
   if (sideboardOffset < sideboardEntries.length && !(loadError && retryLoad === loadSideboard)) {
@@ -85,6 +91,7 @@ async function withLoading(action, retry) {
     document.getElementById('resultado').setAttribute('aria-busy', 'false');
     if (!allCards.length) document.getElementById('resultado').replaceChildren();
     renderLoadControls();
+    if (pendingSearchReset) { pendingSearchReset = false; void restartRemoteSearch(); }
   }
 }
 
@@ -105,13 +112,35 @@ async function loadNextCards() {
         } catch (error) { if (error.status !== 404) throw error; resolvedSearchName = ''; }
       }
       const result = await CardData.provider().search({ query: typeof Lands !== 'undefined' && Lands.active ? Lands.query() : (resolvedSearchName ? `!"${resolvedSearchName.replaceAll('"', '')}"` : CardData.normalizeQuery(searchParams.get('name'))),
-        set: typeof Lands !== 'undefined' && Lands.active ? null : searchParams.get('set'), category: searchParams.get('category'), perPage: Math.min(perPage, 75), page: nextRemotePage, signal: searchController.signal });
+        set: typeof Lands !== 'undefined' && Lands.active ? null : searchParams.get('set'), category: searchParams.get('category'), filters: { rarity: activeRarityFilters, color: activeColorFilters, type: activeTypeFilters }, sort: activeSort, perPage: Math.min(perPage, 75), page: nextRemotePage, signal: searchController.signal });
       nextRemotePage = result.nextPage;
       remoteTotal = result.total;
       const knownIds = new Set(allCards.map(card => card.id));
       appendCards(result.cards.filter(card => !knownIds.has(card.id)).map(CardData.toView));
     }
   }, loadNextCards);
+}
+
+async function restartRemoteSearch() {
+  if (importMode || CardData.game !== 'mtg') { applyFilters(); renderLoadControls(); return; }
+  loadingAll = false;
+  searchController.abort();
+  if (isLoadingCards) { pendingSearchReset = true; return; }
+  searchController = new AbortController();
+  allCards = []; filteredCards = []; currentPage = 1; nextRemotePage = 1; remoteTotal = null;
+  await loadNextCards();
+}
+async function loadAllCards() {
+  if (isLoadingCards || loadingAll) return;
+  if (searchController.signal.aborted) searchController = new AbortController();
+  loadingAll = true;
+  try {
+    while (loadingAll && hasMoreMain() && !searchController.signal.aborted) {
+      const before = importMode ? mainOffset : nextRemotePage;
+      await loadNextCards();
+      if (loadError || (importMode ? mainOffset : nextRemotePage) === before) break;
+    }
+  } finally { loadingAll = false; renderLoadControls(); }
 }
 
 async function loadSideboard() {

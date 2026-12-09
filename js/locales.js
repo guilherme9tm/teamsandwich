@@ -325,3 +325,11 @@ for (const [lang, labels] of Object.entries({
 })) Object.assign(I18N.dict[lang], Object.fromEntries(['storeName', 'province', 'city', 'physicalStores', 'onlineStores', 'referenceSources', 'storeLinkUnavailable'].map((key, index) => [key, labels[index]])));
 
 for (const [lang, label] of Object.entries({ en: 'Did you mean:', pt: 'Voc? quis dizer:', es: 'Quisiste decir:', fr: 'Vouliez-vous dire :', de: 'Meinten Sie:' })) I18N.dict[lang].didYouMean = label;
+
+for (const [lang, labels] of Object.entries({
+ en: ['Filtering/sorting only loaded cards:', 'total unknown', 'Load all pages', 'Stop loading'],
+ pt: ['Filtrando/ordenando s? as cartas j? carregadas:', 'total desconhecido', 'Carregar tudo', 'Parar carregamento'],
+ es: ['Filtrando/ordenando cartas cargadas:', 'total desconocido', 'Cargar todo', 'Detener'],
+ fr: ['Filtrage/tri des cartes charg?es :', 'total inconnu', 'Tout charger', 'Arr?ter'],
+ de: ['Nur geladene Karten filtern/sortieren:', 'Gesamtzahl unbekannt', 'Alle laden', 'Laden stoppen']
+})) Object.assign(I18N.dict[lang], Object.fromEntries(['filtersLoadedOnly', 'unknownTotal', 'loadAll', 'stopLoading'].map((key, index) => [key, labels[index]])));

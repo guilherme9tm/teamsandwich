@@ -424,7 +424,7 @@ function updateFilters() {
     if (!activeTypeFilters.includes(cb.value)) activeTypeFilters.push(cb.value);
   });
 
-  applyFilters();
+  void restartRemoteSearch();
 }
 
 function setFilterSort(sortType) {
@@ -442,7 +442,7 @@ function setFilterSort(sortType) {
     btn.classList.toggle('active', btn.dataset.value === activeSort);
   });
 
-  applyFilters();
+  void restartRemoteSearch();
 }
 
 function clearAllFilters() {
@@ -459,7 +459,7 @@ function clearAllFilters() {
     btn.classList.remove('active');
   });
 
-  applyFilters();
+  void restartRemoteSearch();
 }
 
 function updateFilterUI() {

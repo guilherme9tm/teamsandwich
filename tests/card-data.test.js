@@ -64,3 +64,12 @@ test('name normalization preserves original card display names and marks fuzzy m
   assert.match(paths[0], /exact=Eowyn$/); assert.match(paths[1], /fuzzy=Eowyn$/);
   assert.equal(card.name, '?owyn, Shieldmaiden'); assert.equal(card.metadata.fuzzyMatch, true);
 });
+
+test('Magic remote filters and sort apply to the entire result query', async () => {
+  const CardData = require('../js/card-data.js'); let url;
+  const provider = CardData.createMtgProvider({ request: async path => { url = new URL(path, 'https://api.scryfall.com'); return { data: [], total_cards: 0 }; } });
+  await provider.search({ query: 'dragon', filters: { rarity: ['rare', 'mythic'], color: ['R', 'M'], type: ['Creature'] }, sort: 'price-asc' });
+  assert.match(url.searchParams.get('q'), /r:rare or r:mythic/);
+  assert.match(url.searchParams.get('q'), /c:r or c:m/); assert.match(url.searchParams.get('q'), /t:creature/);
+  assert.equal(url.searchParams.get('dir'), 'asc');
+});
