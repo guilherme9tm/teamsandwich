@@ -7,7 +7,7 @@ test('public API offers require CAD, exact printing, integer cents and explicit 
   let calls = 0;
   const prices = createStorePrices({ stores, fetchImpl: async url => {
     calls++;
-    if (url.endsWith('/cart.js')) return Response.json({ currency: 'CAD' });
+    if (url.endsWith('/cart.js')) return new Response(JSON.stringify({ currency: 'CAD' }), { headers: { 'Content-Type': 'text/javascript; charset=utf-8' } });
     if (url.includes('/search/')) return Response.json({ resources: { results: { products: [{ title: 'Lightning Bolt [Magic 2010] 146', handle: 'bolt' }] } } });
     return Response.json({ title: 'Lightning Bolt [Magic 2010] 146', type: 'MTG Single', variants: [
       { id: 1, title: 'Near Mint / Normal', price: 125, available: true },
@@ -26,4 +26,36 @@ test('unknown currency, unverified printing and upstream failure never invent qu
   assert.deepEqual((await prices({ ...card, number: '' })).offers, []);
   const failed = createStorePrices({ stores, fetchImpl: async () => { throw new Error('offline'); } });
   assert.deepEqual((await failed(card)).unavailable, ['test']);
+});
+
+test('a different collector number and a retailer 429 never become a selected-printing offer', async () => {
+  const prices = createStorePrices({ stores, fetchImpl: async url => {
+    if (url.endsWith('/cart.js')) return Response.json({ currency: 'CAD' });
+    if (url.includes('/search/')) return Response.json({ resources: { results: { products: [{ handle: 'wrong', title: 'Lightning Bolt Magic 2010 999' }] } } });
+    return Response.json({ title: 'Lightning Bolt Magic 2010 999', type: 'MTG Single', variants: [{ id: 1, price: 1, available: true }] });
+  } });
+  assert.deepEqual((await prices(card)).offers, []);
+  let calls = 0;
+  const limited = createStorePrices({ stores, fetchImpl: async () => { calls++; return Response.json({}, { status: 429, headers: { 'Retry-After': '60' } }); } });
+  await limited(card); await limited({ ...card, number: '147' }); assert.equal(calls, 1);
+});
+
+test('frontend limits visible-card lookups to two requests and keeps failure results separate from references', async () => {
+  const vm = require('node:vm'), fs = require('node:fs');
+  let active = 0, maximum = 0;
+  const release = [];
+  const context = vm.createContext({ AbortSignal, Date, URLSearchParams, fetch: async () => {
+    active++; maximum = Math.max(maximum, active);
+    await new Promise(resolve => release.push(resolve)); active--;
+    return Response.json({ offers: [] });
+  } });
+  vm.runInContext(fs.readFileSync('js/store-prices.js', 'utf8') + '\nglobalThis.prices = StorePrices;', context);
+  const cards = [1, 2, 3].map(id => ({ game: 'mtg', id: String(id), name: 'Bolt', collection: { name: 'Set' }, number: String(id) }));
+  const jobs = cards.map(card => context.prices.get(card));
+  assert.equal(release.length, 2);
+  release.shift()(); release.shift()();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(release.length, 1); release.shift()();
+  await Promise.all(jobs); assert.equal(maximum, 2);
+  assert.equal(cards[0].prices, undefined);
 });

@@ -19,7 +19,8 @@ function formatManaSymbol(symbol) {
 function formatOracleText(text) {
   if (!text) return '';
   
-  let formatted = escapeHTML(text).replace(/\{[^}]+\}/g, match => formatManaSymbol(match));
+  let formatted = escapeHTML(text);
+  if (CardData.game === 'mtg') formatted = formatted.replace(/\{[^}]+\}/g, match => formatManaSymbol(match));
   
   formatted = formatted.replace(/\(([^)]+)\)/g, '<em>($1)</em>');
   
@@ -228,7 +229,7 @@ function renderCardDetailView(card) {
         <section class="primary-price-panel">
           <span>${I18N.t('selectedPrinting')} · ${escapeHTML(card.set)} #${escapeHTML(card.collector_number)} · ${escapeHTML(card.lang || 'en')}</span>
           <strong>${CardPrices.format(mainPrice, I18N.current) || I18N.t('priceUnavailable')}</strong>
-          <small>${I18N.t('normal')} · CAD · ${escapeHTML(card.source)} / TCGplayer · ${mainPrice?.updatedAt ? `${I18N.t('updatedAt')}: ${escapeHTML(new Date(mainPrice.updatedAt).toLocaleString(I18N.current))}` : I18N.t('sourceUpdateUnknown')}</small>
+          <small>${I18N.t('normal')} · CAD · ${escapeHTML(card.source)} / ${escapeHTML(mainPrice?.market || I18N.t('unavailable'))} · ${mainPrice?.updatedAt ? `${I18N.t('updatedAt')}: ${escapeHTML(new Date(mainPrice.updatedAt).toLocaleString(I18N.current))}` : I18N.t('sourceUpdateUnknown')}</small>
           <small>${I18N.t('retrievedAt')}: ${card.fetchedAt ? escapeHTML(new Date(card.fetchedAt).toLocaleString(I18N.current)) : '—'}</small>
           <small class="exchange-rate-note">${CardPrices.rateDate ? `${I18N.t('cadEstimate')} · <a href="https://www.bankofcanada.ca/rates/exchange/daily-exchange-rates/" target="_blank" rel="noopener noreferrer">Bank of Canada</a> · ${CardPrices.rateDate}` : I18N.t('exchangeRateUnavailable')}</small>
           <p class="reference-price-note">${escapeHTML(CardPrices.referenceNote(card))}</p><div id="detailStoreQuotes" class="store-quotes"></div>
@@ -275,7 +276,7 @@ function renderCardDetailView(card) {
 
     </div>
   `;
-  void StorePrices.get(card).then(data => StorePrices.paint(document.getElementById('detailStoreQuotes'), data));
+  void StorePrices.get(card).then(data => { if (data && typeof document !== 'undefined') StorePrices.paint(document.getElementById('detailStoreQuotes'), data); });
   document.getElementById('detailWishlistAction').append(createWishlistButton(card));
 }
 

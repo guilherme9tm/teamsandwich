@@ -3,7 +3,7 @@
 const ProviderClient = (() => {
   function create(base, { fetchImpl = (...args) => fetch(...args), interval = 200, timeout = 12000, now = Date.now } = {}) {
     const cache = new Map(), pending = new Map();
-    let tail = Promise.resolve(), cooldown = 0;
+    let tail = Promise.resolve(), cooldown = 0, bytes = 0;
     function subscribe(promise, signal) {
       if (!signal) return promise;
       if (signal.aborted) return Promise.reject(new DOMException('Cancelled', 'AbortError'));
@@ -32,9 +32,13 @@ const ProviderClient = (() => {
           let data;
           try { data = await response.json(); } catch { throw new CardData.DataError('invalidResponse', 502); }
           if (!data || typeof data !== 'object') throw new CardData.DataError('invalidResponse', 502);
-          if (JSON.stringify(data).length < 500000) {
-            if (cache.size >= 100) cache.delete(cache.keys().next().value);
-            cache.set(path, { data, expires: now() + ttl });
+          const size = JSON.stringify(data).length * 2;
+          if (size <= 4 * 1024 * 1024) {
+            if (cache.has(path)) { bytes -= cache.get(path).size; cache.delete(path); }
+            while (cache.size >= 100 || bytes + size > 4 * 1024 * 1024) {
+              const oldest = cache.keys().next().value; bytes -= cache.get(oldest).size; cache.delete(oldest);
+            }
+            cache.set(path, { data, size, expires: now() + ttl }); bytes += size;
           }
           return data;
         });

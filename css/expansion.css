@@ -28,6 +28,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .search-btn { width: 30px; height: 30px; border-radius: 6px; background: transparent; color: var(--accent); }
 .search-btn:hover { background: var(--bg-elevated); box-shadow: none; transform: none; }
 .game-selector {
+  flex-wrap: wrap;
   order: 2; display: inline-flex; flex: 0 0 auto; align-items: center; gap: 3px; padding: 3px;
   background: var(--bg-primary); border: 1px solid var(--border-subtle); border-radius: 9px;
 }
@@ -141,7 +142,8 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .card-feedback a { color: var(--accent); font-size: 11px; text-decoration: underline; }
 .card .links-container { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .card .links-column { min-width: 0; gap: 6px; }
-.card .links-column a { width: 100%; height: 54px; min-width: 0; padding: 6px; }
+.card .links-column a { width: 100%; min-height: 54px; height: auto; min-width: 0; padding: 6px; flex-direction: column; gap: 4px; }
+.card .links-column a span { font-size: .7rem; line-height: 1.3; overflow-wrap: anywhere; text-align: center; }
 .card .links-column img { width: 100%; height: 100%; max-height: 36px; object-fit: contain; margin: 0; }
 .card-extra { margin-top: 12px; }
 .card-skeleton { height: 340px; background: linear-gradient(110deg, var(--bg-card), var(--bg-elevated), var(--bg-card)); }

@@ -70,7 +70,7 @@ function initGameNavigation() {
 
   if (CardData.game !== 'mtg') {
     document.getElementById('sectionFormats')?.setAttribute('hidden', '');
-    document.querySelectorAll('.hero-badge span').forEach(label => { label.textContent = 'POKÉMON TCG'; });
+    document.querySelectorAll('.hero-badge span').forEach(label => { label.textContent = CardData.provider().name.toUpperCase(); });
   }
 }
 
@@ -404,7 +404,7 @@ function initStores() {
         box.checked = storeSelection.has(site.id);
         box.disabled = !site.active || !site.searchUrlTemplate[game.value || CardData.game] || site.brokenGames?.includes(game.value || CardData.game);
         box.onchange = () => { box.checked ? storeSelection.add(site.id) : storeSelection.delete(site.id); getSelected(); };
-        const text = document.createElement('span'); text.textContent = site.name + (box.disabled ? ` ? ${I18N.t('storeLinkUnavailable')}` : '');
+        const text = document.createElement('span'); text.textContent = site.name + (box.disabled ? ` · ${I18N.t('storeLinkUnavailable')}` : '');
         row.append(box, text); results.append(row);
       }
     }

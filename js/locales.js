@@ -318,34 +318,34 @@
 
 for (const [lang, labels] of Object.entries({
  en: ['Store name', 'Province', 'City', 'Canadian physical stores', 'Canadian online stores', 'Reference sources', 'Search link unavailable'],
- pt: ['Nome da loja', 'Prov?ncia', 'Cidade', 'Lojas f?sicas canadenses', 'Lojas online canadenses', 'Fontes de refer?ncia', 'Link de busca indispon?vel'],
- fr: ['Nom du magasin', 'Province', 'Ville', 'Magasins physiques canadiens', 'Magasins canadiens en ligne', 'Sources de r?f?rence', 'Lien indisponible'],
- es: ['Nombre de tienda', 'Provincia', 'Ciudad', 'Tiendas f?sicas canadienses', 'Tiendas canadienses online', 'Fuentes de referencia', 'Enlace no disponible'],
- de: ['Shopname', 'Provinz', 'Stadt', 'Kanadische Ladengesch?fte', 'Kanadische Onlineshops', 'Referenzquellen', 'Suchlink nicht verf?gbar']
+ pt: ['Nome da loja', 'Província', 'Cidade', 'Lojas físicas canadenses', 'Lojas online canadenses', 'Fontes de referência', 'Link de busca indisponível'],
+ fr: ['Nom du magasin', 'Province', 'Ville', 'Magasins physiques canadiens', 'Magasins canadiens en ligne', 'Sources de référence', 'Lien indisponible'],
+ es: ['Nombre de tienda', 'Provincia', 'Ciudad', 'Tiendas físicas canadienses', 'Tiendas canadienses online', 'Fuentes de referencia', 'Enlace no disponible'],
+ de: ['Shopname', 'Provinz', 'Stadt', 'Kanadische Ladengeschäfte', 'Kanadische Onlineshops', 'Referenzquellen', 'Suchlink nicht verfügbar']
 })) Object.assign(I18N.dict[lang], Object.fromEntries(['storeName', 'province', 'city', 'physicalStores', 'onlineStores', 'referenceSources', 'storeLinkUnavailable'].map((key, index) => [key, labels[index]])));
 
-for (const [lang, label] of Object.entries({ en: 'Did you mean:', pt: 'Voc? quis dizer:', es: 'Quisiste decir:', fr: 'Vouliez-vous dire :', de: 'Meinten Sie:' })) I18N.dict[lang].didYouMean = label;
+for (const [lang, label] of Object.entries({ en: 'Did you mean:', pt: 'Você quis dizer:', es: 'Quisiste decir:', fr: 'Vouliez-vous dire :', de: 'Meinten Sie:' })) I18N.dict[lang].didYouMean = label;
 
 for (const [lang, labels] of Object.entries({
  en: ['Filtering/sorting only loaded cards:', 'total unknown', 'Load all pages', 'Stop loading'],
- pt: ['Filtrando/ordenando s? as cartas j? carregadas:', 'total desconhecido', 'Carregar tudo', 'Parar carregamento'],
+ pt: ['Filtrando/ordenando só as cartas já carregadas:', 'total desconhecido', 'Carregar tudo', 'Parar carregamento'],
  es: ['Filtrando/ordenando cartas cargadas:', 'total desconocido', 'Cargar todo', 'Detener'],
- fr: ['Filtrage/tri des cartes charg?es :', 'total inconnu', 'Tout charger', 'Arr?ter'],
+ fr: ['Filtrage/tri des cartes chargées :', 'total inconnu', 'Tout charger', 'Arrêter'],
  de: ['Nur geladene Karten filtern/sortieren:', 'Gesamtzahl unbekannt', 'Alle laden', 'Laden stoppen']
 })) Object.assign(I18N.dict[lang], Object.fromEntries(['filtersLoadedOnly', 'unknownTotal', 'loadAll', 'stopLoading'].map((key, index) => [key, labels[index]])));
 
 for (const [lang, label] of Object.entries({
  en: 'Reference price from {market}, converted to CAD using exchange rates dated {date}. This is not a store price. Confirm price, condition, finish and stock with the store.',
- pt: 'Pre?o de refer?ncia {market} convertido para CAD em {date} ? n?o ? o pre?o da loja. Confirme pre?o, condi??o, acabamento e estoque na loja.',
- es: 'Precio de referencia {market} convertido a CAD con cambio del {date}. No es el precio de la tienda. Confirma precio, condici?n, acabado y existencias.',
- fr: 'Prix de r?f?rence {market} converti en CAD au taux du {date}. Ce prix ne vient pas du magasin. Confirmez prix, ?tat, finition et stock en magasin.',
- de: 'Referenzpreis von {market}, in CAD umgerechnet zum Kurs vom {date}. Kein Ladenpreis. Preis, Zustand, Ausf?hrung und Bestand beim H?ndler best?tigen.'
+ pt: 'Preço de referência {market} convertido para CAD em {date} — não é o preço da loja. Confirme preço, condição, acabamento e estoque na loja.',
+ es: 'Precio de referencia {market} convertido a CAD con cambio del {date}. No es el precio de la tienda. Confirma precio, condición, acabado y existencias.',
+ fr: 'Prix de référence {market} converti en CAD au taux du {date}. Ce prix ne vient pas du magasin. Confirmez prix, état, finition et stock en magasin.',
+ de: 'Referenzpreis von {market}, in CAD umgerechnet zum Kurs vom {date}. Kein Ladenpreis. Preis, Zustand, Ausführung und Bestand beim Händler bestätigen.'
 })) I18N.dict[lang].referencePriceNote = label;
 
 for (const [lang, labels] of Object.entries({
  en: ['Public store API quotes (limited coverage; excludes shipping/tax). Compare condition and finish; confirm at checkout.', 'In stock', 'Out of stock'],
- pt: ['Ofertas da API p?blica da loja (cobertura parcial; sem frete/impostos). Compare condi??o e acabamento; confirme no checkout.', 'Em estoque', 'Sem estoque'],
- fr: ['Offres API publiques (couverture partielle; hors livraison/taxes). Comparez ?tat et finition; confirmez au paiement.', 'En stock', '?puis?'],
- es: ['Ofertas API p?blicas (cobertura parcial; sin env?o/impuestos). Compara estado y acabado; confirma al pagar.', 'Disponible', 'Agotado'],
- de: ['?ffentliche Shop-API-Angebote (begrenzte Abdeckung; ohne Versand/Steuern). Zustand und Ausf?hrung vergleichen; beim Kauf best?tigen.', 'Auf Lager', 'Ausverkauft']
+ pt: ['Ofertas da API pública da loja (cobertura parcial; sem frete/impostos). Compare condição e acabamento; confirme no checkout.', 'Em estoque', 'Sem estoque'],
+ fr: ['Offres API publiques (couverture partielle; hors livraison/taxes). Comparez état et finition; confirmez au paiement.', 'En stock', 'Épuisé'],
+ es: ['Ofertas API públicas (cobertura parcial; sin envío/impuestos). Compara estado y acabado; confirma al pagar.', 'Disponible', 'Agotado'],
+ de: ['Öffentliche Shop-API-Angebote (begrenzte Abdeckung; ohne Versand/Steuern). Zustand und Ausführung vergleichen; beim Kauf bestätigen.', 'Auf Lager', 'Ausverkauft']
 })) Object.assign(I18N.dict[lang], Object.fromEntries(['storeQuoteNote', 'inStock', 'outOfStock'].map((key, index) => [key, labels[index]])));

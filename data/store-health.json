@@ -1,0 +1,287 @@
+{
+  "checkedAt": "2026-12-09T18:55:55.264Z",
+  "stores": {
+    "facetoface": {
+      "mtg": {
+        "status": 200
+      },
+      "pokemon": {
+        "status": 200
+      },
+      "yugioh": {
+        "status": 200
+      }
+    },
+    "levalet": {
+      "mtg": {
+        "status": 200
+      },
+      "pokemon": {
+        "status": 200
+      },
+      "yugioh": {
+        "status": 200
+      }
+    },
+    "secretdesk": {
+      "mtg": {
+        "status": 200
+      },
+      "pokemon": {
+        "status": 200
+      }
+    },
+    "cardhoarder": {
+      "mtg": {
+        "status": 403
+      }
+    },
+    "gamekeeper": {
+      "mtg": {
+        "status": 200
+      },
+      "pokemon": {
+        "status": 200
+      },
+      "yugioh": {
+        "status": 200
+      }
+    },
+    "expedition": {
+      "mtg": {
+        "status": 200
+      },
+      "pokemon": {
+        "status": 200
+      },
+      "yugioh": {
+        "status": 200
+      }
+    },
+    "tcgplayer": {
+      "mtg": {
+        "status": 200
+      },
+      "pokemon": {
+        "status": 200
+      }
+    },
+    "mtgtop8": {
+      "mtg": {
+        "status": 200
+      }
+    },
+    "silvergoblin": {
+      "mtg": {
+        "status": 200
+      },
+      "pokemon": {
+        "status": 200
+      }
+    },
+    "altf4": {
+      "mtg": {
+        "status": 200
+      },
+      "pokemon": {
+        "status": 200
+      }
+    },
+    "threekings": {
+      "mtg": {
+        "status": 200
+      },
+      "pokemon": {
+        "status": 200
+      },
+      "yugioh": {
+        "status": 200
+      }
+    },
+    "mythicstore": {
+      "mtg": {
+        "status": 200
+      },
+      "pokemon": {
+        "status": 200
+      }
+    },
+    "wizardtower": {
+      "mtg": {
+        "status": 200
+      },
+      "pokemon": {
+        "status": 200
+      }
+    },
+    "chezgeeks": {
+      "mtg": {
+        "status": 404
+      },
+      "pokemon": {
+        "status": 404
+      }
+    },
+    "mirajtrading": {},
+    "cartamagica": {
+      "mtg": {
+        "status": 404
+      },
+      "pokemon": {
+        "status": 404
+      },
+      "yugioh": {
+        "status": 404
+      }
+    },
+    "cardbrawlers": {
+      "mtg": {
+        "status": 200
+      },
+      "pokemon": {
+        "status": 200
+      },
+      "yugioh": {
+        "status": 200
+      }
+    },
+    "storybooktcg": {
+      "mtg": {
+        "status": 200
+      },
+      "pokemon": {
+        "status": 200
+      }
+    },
+    "401games": {
+      "mtg": {
+        "status": 200
+      },
+      "pokemon": {
+        "status": 200
+      },
+      "yugioh": {
+        "status": 200
+      },
+      "onepiece": {
+        "status": 200
+      }
+    },
+    "acgames": {},
+    "meeplemart": {},
+    "mintink": {
+      "mtg": {
+        "status": 200
+      },
+      "pokemon": {
+        "status": 200
+      }
+    },
+    "empiretrading": {},
+    "hobbiesville": {
+      "mtg": {
+        "status": 200
+      },
+      "pokemon": {
+        "status": 200
+      }
+    },
+    "danireon": {
+      "pokemon": {
+        "status": 200
+      }
+    },
+    "kingcardcanada": {
+      "pokemon": {
+        "status": 200
+      }
+    },
+    "doescards": {
+      "pokemon": {
+        "status": 200
+      }
+    },
+    "omggames": {
+      "mtg": {
+        "status": 200
+      },
+      "pokemon": {
+        "status": 200
+      },
+      "yugioh": {
+        "status": 200
+      }
+    },
+    "locallegends": {
+      "mtg": {
+        "status": 200
+      },
+      "pokemon": {
+        "status": 200
+      },
+      "yugioh": {
+        "status": 200
+      }
+    },
+    "deckoutgaming": {
+      "pokemon": {
+        "status": 200
+      }
+    },
+    "canadacardworld": {
+      "mtg": {
+        "status": 403
+      },
+      "pokemon": {
+        "status": 403
+      },
+      "yugioh": {
+        "status": 403
+      }
+    },
+    "zephyrepic": {
+      "mtg": {
+        "status": 403
+      },
+      "pokemon": {
+        "status": 403
+      },
+      "yugioh": {
+        "status": 403
+      }
+    },
+    "pastime": {},
+    "houseofcards": {
+      "mtg": {
+        "status": 200
+      },
+      "pokemon": {
+        "status": 200
+      }
+    },
+    "infinitycards": {},
+    "magicstronghold": {},
+    "yellowjacket": {},
+    "sentrybox": {
+      "mtg": {
+        "status": 200
+      },
+      "pokemon": {
+        "status": 200
+      },
+      "yugioh": {
+        "status": 200
+      }
+    },
+    "shoebox": {},
+    "firstplayer": {},
+    "eastridge": {},
+    "phoenixcomics": {},
+    "203collectibles": {},
+    "tapsgames": {},
+    "comicreaders": {},
+    "hfxgames": {},
+    "redclawgaming": {},
+    "deckboxhalifax": {}
+  }
+}

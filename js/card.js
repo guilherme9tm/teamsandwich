@@ -79,7 +79,7 @@ function renderCardElement(cardData, selected = getSelected(false)) {
     im.alt = site.nome;
     im.loading = 'lazy';
     im.onerror = function() { this.style.display = 'none'; };
-    a.appendChild(im);
+    if (site.logo) a.appendChild(im);
     (i++ % 2 === 0 ? c1 : c2).appendChild(a);
   });
 
@@ -395,9 +395,9 @@ function applyFilters(resetPage = true) {
   if (activeSort === 'alpha') {
     result.sort((a, b) => a.name.localeCompare(b.name));
   } else if (activeSort === 'price-asc') {
-    result.sort((a, b) => (CardPrices.main(a)?.value ?? Infinity) - (CardPrices.main(b)?.value ?? Infinity));
+    result.sort((a, b) => (CardPrices.toCAD(CardPrices.main(a))?.value ?? Infinity) - (CardPrices.toCAD(CardPrices.main(b))?.value ?? Infinity));
   } else if (activeSort === 'price-desc') {
-    result.sort((a, b) => (CardPrices.main(b)?.value ?? -Infinity) - (CardPrices.main(a)?.value ?? -Infinity));
+    result.sort((a, b) => (CardPrices.toCAD(CardPrices.main(b))?.value ?? -Infinity) - (CardPrices.toCAD(CardPrices.main(a))?.value ?? -Infinity));
   }
 
   filteredCards = [...result, ...notFound];
@@ -427,7 +427,7 @@ function updateFilters() {
     if (!activeTypeFilters.includes(cb.value)) activeTypeFilters.push(cb.value);
   });
 
-  void restartRemoteSearch();
+  return restartRemoteSearch();
 }
 
 function setFilterSort(sortType) {
@@ -445,7 +445,7 @@ function setFilterSort(sortType) {
     btn.classList.toggle('active', btn.dataset.value === activeSort);
   });
 
-  void restartRemoteSearch();
+  return restartRemoteSearch();
 }
 
 function clearAllFilters() {
@@ -462,7 +462,7 @@ function clearAllFilters() {
     btn.classList.remove('active');
   });
 
-  void restartRemoteSearch();
+  return restartRemoteSearch();
 }
 
 function updateFilterUI() {

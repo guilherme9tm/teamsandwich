@@ -772,3 +772,4 @@
 
 .reference-price-note { display: block; font-size: .72rem; line-height: 1.45; color: var(--text-secondary); margin: .5rem 0; }
 .store-quotes a { display: block; margin: .4rem 0; }
+.store-quotes { overflow-wrap: anywhere; font-size: .75rem; }

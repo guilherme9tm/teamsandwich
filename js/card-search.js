@@ -32,8 +32,12 @@ function renderLoadControls() {
     message.className = 'load-error';
     message.textContent = I18N.t(loadError.code || loadError.message || 'sourceUnavailable');
   } else if (isLoadingCards) message.textContent = I18N.t('loading');
-  else if (remoteTotal !== null && nextRemotePage) message.textContent = `${allCards.length} / ${remoteTotal} · ${I18N.t('filtersLoadedOnly')}`;
+  else if (hasMoreMain() || sideboardOffset < sideboardEntries.length) {
+    const total = importMode ? mainEntries.length + sideboardEntries.length : remoteTotal ?? I18N.t('unknownTotal');
+    message.textContent = `${I18N.t('filtersLoadedOnly')} ${allCards.length} / ${total}`;
+  }
   else if (!allCards.length && !hasMoreMain() && !sideboardEntries.length) message.textContent = I18N.t('emptyResults');
+  else if (allCards.length) message.textContent = `${allCards.length} / ${remoteTotal ?? allCards.length}`;
   controls.appendChild(message);
   if (fuzzySuggestion) {
     const suggestion = document.createElement('p'); suggestion.textContent = `${I18N.t('didYouMean')} ${fuzzySuggestion}?`; controls.append(suggestion);
@@ -97,6 +101,7 @@ async function withLoading(action, retry) {
 
 async function loadNextCards() {
   if (!hasMoreMain()) return;
+  if (!isLoadingCards && searchController.signal.aborted) searchController = new AbortController();
   return withLoading(async () => {
     if (importMode) {
       const cards = await loadImportBatch(mainEntries, mainOffset);

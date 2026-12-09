@@ -28,6 +28,11 @@ function page(file, query = '', { failure = false, pokemonFailure = false, disab
         requests.push(String(url));
         if (url === 'data/stores.json') return Response.json(JSON.parse(fs.readFileSync('data/stores.json', 'utf8')));
         if (url === 'data/store-health.json') return Response.json({});
+        if (url.includes('optcgapi.com/api/allSets/')) return Response.json([{ set_id: 'OP-01', set_name: 'Romance Dawn' }]);
+        if (url.includes('optcgapi.com/api/allDecks/')) return Response.json([{ structure_deck_id: 'ST-01', structure_deck_name: 'Straw Hat Crew' }]);
+        if (url.includes('optcgapi.com')) return Response.json([{ card_set_id: 'OP01-001', card_image_id: 'OP01-001', card_name: 'Roronoa Zoro', set_id: 'OP-01', set_name: 'Romance Dawn', rarity: 'L' }]);
+        if (url.includes('ygoprodeck.com/api/v7/cardsets.php')) return Response.json([{ set_name: 'Starter Deck Yugi', num_of_cards: 50 }]);
+        if (url.includes('ygoprodeck.com')) return Response.json({ data: [{ id: 46986414, name: 'Dark Magician', card_sets: [{ set_name: 'Starter Deck Yugi', set_code: 'SDY-006', set_rarity: 'Ultra Rare' }] }] });
         if (url.includes('bankofcanada.ca')) return rateFailure ? new Response('', { status: 503 })
           : Response.json({ observations: [{ d: new Date().toISOString().slice(0, 10), FXUSDCAD: { v: '1.40' }, FXEURCAD: { v: '1.50' } }] });
         if (url.includes('play.limitlesstcg.com')) return Response.json(url.includes('/standings') ? standingsData : [tournament]);
@@ -164,12 +169,12 @@ test('catalog defaults to 45 cards and descending prices, including after cleari
     assert.deepEqual(order(), ['expensive', 'middle', 'cheap', 'unknown']);
     const query = new URL(requests.find(url => url.includes('/cards/search?'))).searchParams;
     assert.equal(query.get('order'), 'usd'); assert.equal(query.get('dir'), 'desc');
-    dom.window.setFilterSort('price-asc');
+    await dom.window.setFilterSort('price-asc');
     assert.deepEqual(order(), ['cheap', 'middle', 'expensive', 'unknown']);
-    dom.window.clearAllFilters();
+    await dom.window.clearAllFilters();
     assert.deepEqual(order(), ['expensive', 'middle', 'cheap', 'unknown']);
     assert.equal(document.getElementById('filterClearBtn').style.display, 'none');
-    dom.window.setFilterSort('price-desc');
+    await dom.window.setFilterSort('price-desc');
     assert.deepEqual(order(), ['expensive', 'middle', 'cheap', 'unknown']);
     assert.deepEqual(errors, []);
   } finally { dom.window.close(); }
@@ -185,7 +190,7 @@ test('pagination fetches more cards on demand without a load-more button', async
   try {
     const document = dom.window.document;
     await waitFor(() => document.querySelectorAll('#resultado .card-img-link').length === 45, 'first page');
-    assert.equal(document.querySelector('#searchLoadControls button'), null);
+    assert.equal(document.querySelector('#searchLoadControls button').textContent, 'Load all pages');
     assert.equal(requests.filter(url => url.includes('/cards/search?')).length, 1);
     const next = document.querySelector('#pageNav .arrow-btn:last-of-type');
     assert.equal(next.disabled, false);
@@ -602,6 +607,45 @@ test('every catalog page restores the chosen language and updates content and bo
       assert.deepEqual(errors, [], file);
     } finally { dom.window.close(); }
   }
+});
+
+test('expanded games render directories, exact printing details and no Magic legality or tournament claims', async () => {
+  for (const [game, id, set] of [['onepiece', 'sets~OP01-001~OP01-001', 'OP-01'], ['yugioh', '46986414~SDY-006~Ultra%20Rare', 'Starter Deck Yugi']]) {
+    const directory = page('card.html', `?game=${game}`);
+    const details = page('card-detail.html', `?game=${game}&id=${encodeURIComponent(id)}`);
+    const catalog = page('card.html', `?game=${game}&set=${encodeURIComponent(set)}`);
+    try {
+      await waitFor(() => directory.dom.window.document.querySelector('#pokemonSets a'), 'new game directory');
+      await waitFor(() => details.dom.window.document.querySelector('.primary-price-panel'), 'new game details');
+      await waitFor(() => catalog.dom.window.document.querySelector('.card[data-printing-id]'), 'new game set');
+      assert.equal(catalog.dom.window.document.querySelector('.game-selector [aria-pressed="true"]').textContent, game === 'onepiece' ? 'One Piece' : 'Yu-Gi-Oh!');
+      assert.equal(details.dom.window.document.querySelectorAll('.legality-item').length, 0);
+      assert.equal(catalog.dom.window.document.querySelector('.catalog-nav [data-i18n="competitive"]'), null);
+      assert.equal(details.dom.window.document.querySelector('.primary-price-panel > strong').textContent, 'Price unavailable');
+      assert.deepEqual([...directory.errors, ...details.errors, ...catalog.errors], []);
+    } finally { directory.dom.window.close(); details.dom.window.close(); catalog.dom.window.close(); }
+  }
+});
+
+test('load-all consumes remaining remote pages and store filters preserve hidden selections', async () => {
+  const { dom, requests, errors } = page('card.html', '', { searchPages: [
+    { data: [baseCard], has_more: true, total_cards: 2 },
+    { data: [otherCard], has_more: false, total_cards: 2 }
+  ] });
+  try {
+    await waitFor(() => dom.window.document.querySelector('.card[data-printing-id]') && dom.window.document.querySelector('#storeList input[value="facetoface"]'), 'catalog and store directory');
+    await dom.window.loadAllCards();
+    assert.equal(dom.window.document.querySelectorAll('.card[data-printing-id]').length, 2);
+    assert.equal(requests.filter(url => url.includes('/cards/search?')).length, 2);
+    const name = dom.window.document.querySelector('.store-filters input');
+    name.value = 'Silver Goblin'; name.dispatchEvent(new dom.window.Event('input'));
+    assert.equal(dom.window.document.querySelectorAll('#storeList input[type="checkbox"]').length, 1);
+    const box = dom.window.document.querySelector('#storeList input[type="checkbox"]');
+    box.checked = false; box.dispatchEvent(new dom.window.Event('change'));
+    const saved = JSON.parse(dom.window.localStorage.getItem('stores'));
+    assert.ok(saved.includes('facetoface')); assert.ok(!saved.includes('silvergoblin'));
+    assert.deepEqual(errors, []);
+  } finally { dom.window.close(); }
 });
 
 test('language changes translate loaded errors, land cycles and competitive deck prices without reloading', async () => {

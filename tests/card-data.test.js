@@ -53,16 +53,16 @@ test('only registered providers can be selected', () => {
 
 test('name normalization preserves original card display names and marks fuzzy matches', async () => {
   const CardData = require('../js/card-data.js');
-  assert.equal(CardData.normalizeQuery('  ?owyn  //  Shieldmaiden  '), 'Eowyn // Shieldmaiden');
+  assert.equal(CardData.normalizeQuery('  Éowyn  //  Shieldmaiden  '), 'Eowyn // Shieldmaiden');
   const paths = [];
   const provider = CardData.createMtgProvider({ request: async path => {
     paths.push(path);
     if (path.includes('exact=')) throw new CardData.DataError('cardNotFoundTitle', 404);
-    return { id: 'eowyn', name: '?owyn, Shieldmaiden' };
+    return { id: 'eowyn', name: 'Éowyn, Shieldmaiden' };
   } });
-  const card = await provider.named('  ?owyn // back ');
+  const card = await provider.named('  Éowyn // back ');
   assert.match(paths[0], /exact=Eowyn$/); assert.match(paths[1], /fuzzy=Eowyn$/);
-  assert.equal(card.name, '?owyn, Shieldmaiden'); assert.equal(card.metadata.fuzzyMatch, true);
+  assert.equal(card.name, 'Éowyn, Shieldmaiden'); assert.equal(card.metadata.fuzzyMatch, true);
 });
 
 test('Magic remote filters and sort apply to the entire result query', async () => {
