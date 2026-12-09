@@ -4,9 +4,11 @@ const path = require('node:path');
 const TournamentData = require('./js/tournament-data.js');
 const { createStorePrices } = require('./server/store-prices.js');
 const { createAuth } = require('./server/auth.js');
+const { createYugiohImages } = require('./server/yugioh-images.js');
 
 function createServer({ apiKey = process.env.TOPDECK_API_KEY, fetchImpl = fetch, root = __dirname, auth = {} } = {}) {
   const storePrices = createStorePrices({ fetchImpl });
+  const yugiohImages = createYugiohImages({ root, fetchImpl });
   const handleAuth = createAuth({ fetchImpl, ...auth });
   const cache = new Map();
   const pending = new Map();
@@ -50,6 +52,13 @@ function createServer({ apiKey = process.env.TOPDECK_API_KEY, fetchImpl = fetch,
       if (url.pathname.startsWith('/api/auth/')) return await handleAuth(request, response, url.pathname, json);
       if (url.pathname.startsWith('/api/library/')) return await handleAuth.library(request, response, url.pathname, json);
       if (request.method !== 'GET' && request.method !== 'HEAD') return json(response, 405, { error: 'methodNotAllowed' });
+      const imageMatch = url.pathname.match(/^\/api\/yugioh\/images\/([1-9]\d{0,9})\.jpg$/);
+      if (imageMatch) {
+        const data = await yugiohImages(imageMatch[1]);
+        response.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': data.length,
+          'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' });
+        return response.end(request.method === 'HEAD' ? undefined : data);
+      }
       if (url.pathname === '/api/store-price') {
         const card = Object.fromEntries(['game', 'name', 'set', 'number'].map(key => [key, (url.searchParams.get(key) || '').trim()]));
         if (!['mtg', 'pokemon', 'yugioh', 'onepiece'].includes(card.game) || !card.name || card.name.length > 200 || card.set.length > 160 || card.number.length > 40) return json(response, 400, { error: 'invalidQuery' });

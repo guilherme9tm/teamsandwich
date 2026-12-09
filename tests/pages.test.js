@@ -30,9 +30,9 @@ function page(file, query = '', { failure = false, pokemonFailure = false, disab
         if (url === 'data/store-health.json') return Response.json({});
         if (url.includes('optcgapi.com/api/allSets/')) return Response.json([{ set_id: 'OP-01', set_name: 'Romance Dawn' }]);
         if (url.includes('optcgapi.com/api/allDecks/')) return Response.json([{ structure_deck_id: 'ST-01', structure_deck_name: 'Straw Hat Crew' }]);
-        if (url.includes('optcgapi.com')) return Response.json([{ card_set_id: 'OP01-001', card_image_id: 'OP01-001', card_name: 'Roronoa Zoro', set_id: 'OP-01', set_name: 'Romance Dawn', rarity: 'L' }]);
+        if (url.includes('optcgapi.com')) return Response.json([{ card_set_id: 'OP01-001', card_image_id: 'OP01-001', card_name: 'Roronoa Zoro', set_id: 'OP-01', set_name: 'Romance Dawn', rarity: 'L', market_price: 2 }]);
         if (url.includes('ygoprodeck.com/api/v7/cardsets.php')) return Response.json([{ set_name: 'Starter Deck Yugi', num_of_cards: 50 }]);
-        if (url.includes('ygoprodeck.com')) return Response.json({ data: [{ id: 46986414, name: 'Dark Magician', card_sets: [{ set_name: 'Starter Deck Yugi', set_code: 'SDY-006', set_rarity: 'Ultra Rare' }] }] });
+        if (url.includes('ygoprodeck.com')) return Response.json({ data: [{ id: 46986414, name: 'Dark Magician', card_images: [{ id: 46986414 }], card_sets: [{ set_name: 'Starter Deck Yugi', set_code: 'SDY-006', set_rarity: 'Ultra Rare', set_price: '2' }] }] });
         if (url.includes('bankofcanada.ca')) return rateFailure ? new Response('', { status: 503 })
           : Response.json({ observations: [{ d: new Date().toISOString().slice(0, 10), FXUSDCAD: { v: '1.40' }, FXEURCAD: { v: '1.50' } }] });
         if (url.includes('play.limitlesstcg.com')) return Response.json(url.includes('/standings') ? standingsData : [tournament]);
@@ -621,7 +621,9 @@ test('expanded games render directories, exact printing details and no Magic leg
       assert.equal(catalog.dom.window.document.querySelector('.game-selector [aria-pressed="true"]').textContent, game === 'onepiece' ? 'One Piece' : 'Yu-Gi-Oh!');
       assert.equal(details.dom.window.document.querySelectorAll('.legality-item').length, 0);
       assert.equal(catalog.dom.window.document.querySelector('.catalog-nav [data-i18n="competitive"]'), null);
-      assert.equal(details.dom.window.document.querySelector('.primary-price-panel > strong').textContent, 'Price unavailable');
+      assert.match(details.dom.window.document.querySelector('.primary-price-panel > strong').textContent, /2\.80/);
+      assert.match(catalog.dom.window.document.querySelector('.card-price').textContent, /2\.80/);
+      if (game === 'yugioh') assert.match(catalog.dom.window.document.querySelector('.card-img-link img').getAttribute('src'), /46986414\.jpg$/);
       assert.deepEqual([...directory.errors, ...details.errors, ...catalog.errors], []);
     } finally { directory.dom.window.close(); details.dom.window.close(); catalog.dom.window.close(); }
   }

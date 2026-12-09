@@ -4,15 +4,18 @@ const OnePieceCards = (() => {
     if (typeof card.card_name !== 'string' || (family !== 'don' && typeof card.card_set_id !== 'string') || typeof card.card_image_id !== 'string') throw new CardData.DataError('invalidResponse', 502);
     const id = [family, card.card_set_id || card.card_image_id, card.card_image_id].map(encodeURIComponent).join('~');
     const image = typeof card.card_image === 'string' && /^https:\/\/optcgapi\.com\/media\//.test(card.card_image) ? card.card_image : null;
+    // OPTCG's market prices are TCGplayer USD, scoped to this exact artwork.
+    const rawPrice = card.market_price;
+    const priceRecords = rawPrice != null && rawPrice !== '' && Number.isFinite(Number(rawPrice)) && Number(rawPrice) > 0
+      ? [{ printingId: id, currency: 'USD', variant: 'normal', market: 'TCGplayer', value: Number(rawPrice), source: 'optcgapi', updatedAt: card.date_scraped || null }]
+      : [];
     return CardData.normalizeCard({ id, game: 'onepiece', source: 'optcgapi', name: card.card_name,
       collection: { id: card.set_id || card.structure_deck_id || card.deck_id || null, name: card.set_name || card.structure_deck_name || card.deck_name || null }, number: card.card_set_id || null,
       rarity: card.rarity || null, images: image ? { normal: image } : {}, prices: {},
       fetchedAt: new Date().toISOString(), priceUpdatedAt: card.date_scraped || null,
       metadata: { family, lang: 'en', type_line: card.card_type || '', oracle_text: card.card_text || '',
         power: card.card_power, life: card.life, cost: card.card_cost, color: card.card_color,
-        // Responses omit currency and finish. Keep edition/alternate-art identity
-        // and original values without inventing a currency or a retail quote.
-        reportedPrice: { printingId: id, market: card.market_price ?? null, inventory: card.inventory_price ?? null, currency: null }, priceRecords: [] } });
+        reportedPrice: { printingId: id, market: card.market_price ?? null, inventory: card.inventory_price ?? null, currency: 'USD' }, priceRecords } });
   }
   function createProvider(options = {}) {
     const client = ProviderClient.create('https://optcgapi.com/api', { interval: 250, ...options });

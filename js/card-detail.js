@@ -232,7 +232,6 @@ function renderCardDetailView(card) {
           <small>${I18N.t('normal')} · CAD · ${escapeHTML(card.source)} / ${escapeHTML(mainPrice?.market || I18N.t('unavailable'))} · ${mainPrice?.updatedAt ? `${I18N.t('updatedAt')}: ${escapeHTML(new Date(mainPrice.updatedAt).toLocaleString(I18N.current))}` : I18N.t('sourceUpdateUnknown')}</small>
           <small>${I18N.t('retrievedAt')}: ${card.fetchedAt ? escapeHTML(new Date(card.fetchedAt).toLocaleString(I18N.current)) : '—'}</small>
           <small class="exchange-rate-note">${CardPrices.rateDate ? `${I18N.t('cadEstimate')} · <a href="https://www.bankofcanada.ca/rates/exchange/daily-exchange-rates/" target="_blank" rel="noopener noreferrer">Bank of Canada</a> · ${CardPrices.rateDate}` : I18N.t('exchangeRateUnavailable')}</small>
-          <p class="reference-price-note">${escapeHTML(CardPrices.referenceNote(card))}</p><div id="detailStoreQuotes" class="store-quotes"></div>
           <div class="variant-prices">${priceRecords.map(price => `<div><b>${CardPrices.format(price, I18N.current) || I18N.t('priceUnavailable')}</b> · ${escapeHTML(price.variant)} · ${escapeHTML(price.market)}${price.updatedAt ? `<small>${I18N.t('updatedAt')}: ${escapeHTML(new Date(price.updatedAt).toLocaleString(I18N.current))}</small>` : ''}</div>`).join('')}</div>
         </section>
         <div class="detail-stores-section">
@@ -276,7 +275,6 @@ function renderCardDetailView(card) {
 
     </div>
   `;
-  void StorePrices.get(card).then(data => { if (data && typeof document !== 'undefined') StorePrices.paint(document.getElementById('detailStoreQuotes'), data); });
   document.getElementById('detailWishlistAction').append(createWishlistButton(card));
 }
 

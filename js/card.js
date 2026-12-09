@@ -47,8 +47,6 @@ function renderCardElement(cardData, selected = getSelected(false)) {
         <button type="button" class="toggle-btn" onclick="toggleCard(this)" aria-expanded="false" data-i18n-aria="quickPreviewTooltip" data-i18n-title="quickPreviewTooltip" aria-label="${I18N.t('quickPreviewTooltip')}" title="${I18N.t('quickPreviewTooltip')}">${STORE_ACTION_SVG}</button>
       </div>
     </div>
-    <small class="reference-price-note">${escapeHTML(CardPrices.referenceNote(cardData))}</small>
-    <div class="store-quotes"></div>
     <div class="card-feedback"></div>
     </div>
   `;
@@ -97,7 +95,6 @@ let localizationController = null;
 let priceController = null;
 
 async function enrichVisiblePrices(cards) {
-  void StorePrices.enrich(cards);
   priceController?.abort();
   if (CardData.game !== 'pokemon') return;
   const controller = new AbortController(); priceController = controller;
