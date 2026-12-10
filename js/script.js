@@ -243,12 +243,35 @@ function releasedSets(sets) {
     .sort((a, b) => b.released_at.localeCompare(a.released_at));
 }
 let heroPrices = [];
+let heroGeneration = 0;
+async function pokemonHeroCards() {
+  const provider = CardData.provider();
+  const sets = await homeSets().catch(() => []);
+  const order = new Map(sets.map((set, index) => [set.code, index]));
+  const results = await Promise.allSettled(['Pikachu', 'Charizard', 'Eevee', 'Mewtwo', 'Blastoise'].map(async name => {
+    const result = await provider.search({ query: `eq:${name}`, perPage: 30 });
+    const candidates = result.cards.filter(card => card.name === name)
+      .sort((a, b) => (order.get(a.collection.id) ?? Infinity) - (order.get(b.collection.id) ?? Infinity));
+    // The first search result may be a promo/trainer-kit edition without a scan.
+    const illustrated = candidates.find(card => card.images.normal || card.images.small);
+    if (illustrated) return illustrated;
+    if (candidates.length) return provider.get(candidates[0].id);
+    return null;
+  }));
+  const cards = results.filter(result => result.status === 'fulfilled' && result.value).map(result => result.value);
+  if (!cards.length) {
+    const failure = results.find(result => result.status === 'rejected');
+    if (failure) throw failure.reason;
+  }
+  return cards;
+}
 function updateHeroPrices() {
   heroPrices.forEach(({ element, card }) => {
     StorePrices.paintPrice(element, card);
   });
 }
 async function loadHeroCards() {
+  const generation = ++heroGeneration;
   const grid = document.querySelector('.hero-card-stack');
   const heading = document.getElementById('heroCollection');
   heroPrices = [];
@@ -269,9 +292,10 @@ async function loadHeroCards() {
       cards = set ? (await CardData.provider().search({ set: set.code })).cards.slice(0, 5) : [];
       heading.hidden = true;
     } else {
-      cards = await Promise.all(['Pikachu', 'Charizard', 'Eevee', 'Mewtwo', 'Blastoise'].map(name => CardData.provider().named(name)));
+      cards = await pokemonHeroCards();
       heading.hidden = true;
     }
+    if (generation !== heroGeneration) return;
     if (!cards.length) { I18N.bind(status, 'emptyResults'); return; }
     grid.replaceChildren();
     cards.forEach(card => {
@@ -290,11 +314,15 @@ async function loadHeroCards() {
       const name = document.createElement('span'); name.className = 'hero-card-name'; name.textContent = card.name;
       const price = document.createElement('strong'); price.className = 'hero-card-price';
       heroPrices.push({ element: price, card });
-      void StorePrices.get(card).then(data => { card._storePriceData = data; updateHeroPrices(); });
       item.append(frame, name, price); grid.append(item);
     });
     updateHeroPrices();
+    const prices = await Promise.all(cards.map(card => StorePrices.get(card)));
+    if (generation !== heroGeneration) return;
+    cards.forEach((card, index) => { card._storePriceData = prices[index]; });
+    updateHeroPrices();
   } catch (error) {
+    if (generation !== heroGeneration) return;
     I18N.bind(status, error.code || 'sourceUnavailable'); grid.replaceChildren(status);
     const retry = document.createElement('button'); retry.className = 'btn-secondary'; I18N.bind(retry, 'retry'); retry.onclick = loadHeroCards; grid.append(retry);
   }

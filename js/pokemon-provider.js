@@ -33,6 +33,33 @@ const PokemonCards = (() => {
     let tail = Promise.resolve();
     let nextStart = 0;
     let cooldown = 0;
+    let proxyAvailable = typeof window !== 'undefined';
+    async function download(path) {
+      if (proxyAvailable) {
+        try {
+          const response = await fetchImpl(`/api/pokemon${path}`, { signal: AbortSignal.timeout(25000) });
+          if (![404, 405].includes(response.status)) return response;
+          if (response.status === 404) {
+            const data = await response.clone().json().catch(() => null);
+            if (data?.error && data.error !== 'notFound') return response;
+          }
+          // Static hosting/older deployments can still use the public API.
+          proxyAvailable = false;
+        } catch { /* A browser can still reach TCGdex if its own server is offline. */ }
+      }
+      let response;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try { response = await fetchImpl(`https://api.tcgdex.net/v2/en${path}`, { signal: AbortSignal.timeout(12000) }); }
+        catch { if (attempt) throw new CardData.DataError('sourceUnavailable'); }
+        if (response && response.status < 500) return response;
+        if (!attempt) {
+          await response?.body?.cancel().catch(() => {});
+          response = null;
+          await new Promise(resolve => setTimeout(resolve, 350));
+        }
+      }
+      return response;
+    }
     const persisted = typeof AppStorage !== 'undefined' ? AppStorage.session.readJSON('tcgdexCache', []) : [];
     if (Array.isArray(persisted)) for (const stored of persisted.slice(-100)) {
       if (Array.isArray(stored) && typeof stored[0] === 'string' && stored[1]?.expires > Date.now()) cache.set(stored[0], stored[1]);
@@ -60,7 +87,7 @@ const PokemonCards = (() => {
           await new Promise(resolve => setTimeout(resolve, Math.max(0, nextStart - Date.now())));
           nextStart = Date.now() + 150;
           let response;
-          try { response = await fetchImpl(`https://api.tcgdex.net/v2/en${path}`, { signal: AbortSignal.timeout(12000) }); }
+          try { response = await download(path); }
           catch { throw new CardData.DataError('sourceUnavailable'); }
           if (response.status === 429) { cooldown = Date.now() + Math.max(60, Number(response.headers.get('retry-after')) || 60) * 1000; }
           if (!response.ok) throw new CardData.DataError(response.status === 404 ? 'cardNotFoundTitle' : response.status === 429 ? 'rateLimited' : 'sourceUnavailable', response.status);
@@ -124,7 +151,7 @@ const PokemonCards = (() => {
         const excluded = await pocketSets();
         const data = await request('/sets?sort:field=releaseDate&sort:order=DESC');
         if (!Array.isArray(data)) throw new CardData.DataError('invalidResponse', 502);
-        return data.filter(set => !excluded.has(set.id)).map(set => ({ ...set, code: set.id, icon_svg_uri: set.symbol ? `${set.symbol}.webp` : '', set_type: 'expansion', card_count: set.cardCount?.total || 0 }));
+        return data.filter(set => !excluded.has(set.id)).map(set => ({ ...set, code: set.id, icon_svg_uri: set.symbol ? `${set.symbol}.webp` : '', set_type: 'expansion', card_count: set.cardCount?.total || 0, released_at: set.releaseDate || null }));
       },
       async autocomplete(query, options) { return [...new Set((await search({ query, ...options })).cards.map(card => card.name))].slice(0, 8); },
       async collection(entries, options) {

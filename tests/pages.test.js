@@ -12,7 +12,7 @@ async function waitFor(predicate, message) {
   const deadline = Date.now() + 6000;
   while (!predicate()) { if (Date.now() > deadline) throw new Error(`Timed out: ${message}`); await new Promise(resolve => setTimeout(resolve, 20)); }
 }
-function page(file, query = '', { failure = false, pokemonFailure = false, disablePokemon = false, searchPages = null, rateFailure = false, lang = null, local = {}, standingsData = standings, ygoMissingPrintingPrice = false, storeOffers = null, pokemonSearchImage = true } = {}) {
+function page(file, query = '', { failure = false, pokemonFailure = false, disablePokemon = false, searchPages = null, rateFailure = false, lang = null, local = {}, standingsData = standings, ygoMissingPrintingPrice = false, storeOffers = null, pokemonSearchImage = true, pokemonHomeFailures = [] } = {}) {
   const html = fs.readFileSync(file, 'utf8');
   const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(match => match[1]);
   const errors = []; const requests = [];
@@ -45,14 +45,22 @@ function page(file, query = '', { failure = false, pokemonFailure = false, disab
         if (url.includes('bankofcanada.ca')) return rateFailure ? new Response('', { status: 503 })
           : Response.json({ observations: [{ d: new Date().toISOString().slice(0, 10), FXUSDCAD: { v: '1.40' }, FXEURCAD: { v: '1.50' } }] });
         if (url.includes('play.limitlesstcg.com')) return Response.json(url.includes('/standings') ? standingsData : [tournament]);
-        if (url.startsWith('/api/')) return Response.json({ error: 'topdeckConfiguration' }, { status: 503 });
-        if (url.includes('api.tcgdex.net')) {
+        if (url.startsWith('/api/') && !url.startsWith('/api/pokemon/')) return Response.json({ error: 'topdeckConfiguration' }, { status: 503 });
+        if (url.includes('api.tcgdex.net') || url.startsWith('/api/pokemon/')) {
           if (pokemonFailure) return new Response('', { status: 503 });
           if (url.includes('/series/')) return Response.json({ sets: [{ id: 'A1' }] });
           if (url.includes('/sets?abbreviation')) return Response.json([{ id: 'sv06' }]);
           if (url.endsWith('/sets/sv06')) return Response.json({ cards: [{ id: 'sv06-001', name: 'Tangela', localId: '001' }] });
           if (url.includes('/sets')) return Response.json([{ id: 'sv06', name: 'Twilight Masquerade', cardCount: { total: 226 } }]);
-          if (url.includes('/cards?')) return Response.json([{ id: 'sv06-001', name: 'Tangela', localId: '001', ...(pokemonSearchImage ? { image: 'https://assets.tcgdex.net/en/sv/sv06/001' } : {}) }]);
+          if (url.includes('/cards?')) {
+            if (file === 'index.html') {
+              const name = new URL(url, 'http://localhost').searchParams.get('name').replace('eq:', '');
+              if (pokemonHomeFailures.includes(name)) return Response.json({ error: 'sourceUnavailable' }, { status: 502 });
+              const number = String(['Pikachu', 'Charizard', 'Eevee', 'Mewtwo', 'Blastoise'].indexOf(name) + 1).padStart(3, '0');
+              return Response.json([{ id: 'old-1', name, localId: '1' }, { id: `sv06-${number}`, name, localId: number, image: `https://assets.tcgdex.net/en/sv/sv06/${number}` }]);
+            }
+            return Response.json([{ id: 'sv06-001', name: 'Tangela', localId: '001', ...(pokemonSearchImage ? { image: 'https://assets.tcgdex.net/en/sv/sv06/001' } : {}) }]);
+          }
           return Response.json({ id: 'sv06-001', name: 'Tangela', localId: '001', image: 'https://assets.tcgdex.net/en/sv/sv06/001', rarity: 'Rare Holo', category: 'Pokemon', set: { id: 'sv06', name: 'Twilight Masquerade' }, legal: { standard: true }, variants_detailed: [{ type: 'normal', variantId: 'verified', thirdParty: { tcgplayer: 1 }, pricing: { tcgplayer: { unit: 'USD', normal: { productId: 1, marketPrice: 1.25 } } } }] });
         }
         if (url.includes('/sets')) return Response.json({ object: 'list', data: [{ code: 'one', name: 'First set', icon_svg_uri: 'https://example.com/set.svg', set_type: 'expansion', card_count: 100, released_at: '2026-11-01' }, { code: 'future', name: 'Future set', set_type: 'expansion', card_count: 200, released_at: '2999-01-01' }] });
@@ -132,6 +140,36 @@ test('all page headers display the original Team Sandwich logo', () => {
       assert.equal(document.querySelector('.brand-mark'), null);
     } finally { dom.window.close(); }
   }
+});
+
+test('Pokemon home keeps illustrated cards and their prices when one named query fails', async () => {
+  const { dom, requests, errors } = page('index.html', '?game=pokemon', { pokemonHomeFailures: ['Eevee'] });
+  try {
+    const document = dom.window.document;
+    await waitFor(() => document.querySelectorAll('.hero-card-price').length === 4
+      && [...document.querySelectorAll('.hero-card-price')].every(element => element.textContent.includes('1.75')), 'partial Pokemon showcase and prices');
+    assert.equal(document.querySelectorAll('.hero-card-back img').length, 4);
+    assert.deepEqual([...document.querySelectorAll('.hero-card-name')].map(element => element.textContent), ['Pikachu', 'Charizard', 'Mewtwo', 'Blastoise']);
+    assert.ok(!requests.some(url => url.includes('/cards/old-1')));
+    assert.ok(requests.some(url => url.startsWith('/api/pokemon/cards?')));
+    assert.ok(!requests.some(url => url.includes('api.tcgdex.net')));
+    assert.deepEqual(errors, []);
+  } finally { dom.window.close(); }
+});
+
+test('Pokemon home exposes retry after total failure and recovers without reloading', async () => {
+  const failures = ['Pikachu', 'Charizard', 'Eevee', 'Mewtwo', 'Blastoise'];
+  const { dom, errors } = page('index.html', '?game=pokemon', { pokemonHomeFailures: failures });
+  try {
+    const document = dom.window.document;
+    await waitFor(() => document.querySelector('.hero-card-stack button'), 'Pokemon home retry');
+    assert.equal(document.querySelectorAll('.hero-card-item').length, 0);
+    failures.splice(0);
+    document.querySelector('.hero-card-stack button').click();
+    await waitFor(() => document.querySelectorAll('.hero-card-back img').length === 5
+      && [...document.querySelectorAll('.hero-card-price')].every(element => element.textContent.includes('1.75')), 'retried Pokemon home');
+    assert.deepEqual(errors, []);
+  } finally { dom.window.close(); }
 });
 
 test('catalog loads automatically, preserves imports/actions and applies exclusive game state', async () => {
@@ -295,7 +333,7 @@ test('Pokémon search stays separate, hides Magic filters and enriches only visi
   try {
     const document = dom.window.document;
     await waitFor(() => document.querySelector('.card-price')?.textContent.includes('1.75'), 'Pokémon CAD price enrichment');
-    assert.ok(requests.some(url => url.includes('api.tcgdex.net/v2/en/cards?')));
+    assert.ok(requests.some(url => url.startsWith('/api/pokemon/cards?')));
     assert.ok(!requests.some(url => url.includes('scryfall')));
     assert.equal(document.querySelectorAll('.game-selector [aria-pressed="true"]').length, 1);
     assert.equal(document.querySelector('.game-selector [aria-pressed="true"]').textContent, 'Pokémon TCG');
@@ -407,7 +445,7 @@ test('Pokemon set pages scope remote cards by set and display the collection nam
   try {
     const document = dom.window.document;
     await waitFor(() => document.querySelector('.card-img-link'), 'set cards');
-    const url = new URL(requests.find(url => url.includes('/cards?')));
+    const url = new URL(requests.find(url => url.includes('/cards?')), 'http://localhost');
     assert.equal(url.searchParams.get('set.id'), 'eq:sv06');
     assert.equal(url.searchParams.get('category'), 'eq:Pokemon');
     assert.equal(document.getElementById('pokemonSetFilter').value, 'sv06');
