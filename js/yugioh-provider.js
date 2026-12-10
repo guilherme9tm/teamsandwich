@@ -21,7 +21,7 @@ const YugiohCards = (() => {
     return CardData.normalizeCard({ id, game: 'yugioh', source: 'ygoprodeck', name: card.name,
       collection: { id: printing?.set_name || null, name: printing?.set_name || null },
       number: printing?.set_code || null, rarity: printing?.set_rarity || null,
-      images: image ? { normal: image } : {}, prices: {},
+      images: image ? { normal: image, ...(localImage ? { fallback: `/api/yugioh/images/${artworkId}.jpg` } : {}) } : {}, prices: {},
       fetchedAt: new Date().toISOString(), metadata: { lang: 'en', type_line: card.type || '', oracle_text: card.desc || '',
         sourceCardId: card.id, atk: card.atk, def: card.def, level: card.level, attribute: card.attribute,
         printings: card.card_sets || [], artworkIds: (card.card_images || []).map(image => image.id),

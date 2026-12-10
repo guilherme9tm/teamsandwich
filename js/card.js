@@ -113,7 +113,13 @@ async function enrichVisiblePrices(cards) {
         Object.assign(card, full);
         document.querySelectorAll('.card[data-printing-id]').forEach(element => {
           if (element.dataset.printingId !== card.id) return;
-          StorePrices.paintPrice(element.querySelector('.card-price'), card);
+          const art = element.querySelector('.card-img-link');
+          if (art && !art.querySelector('img') && card.images?.normal) {
+            const image = document.createElement('img'); image.alt = card.name;
+            image.loading = 'lazy'; image.decoding = 'async'; image.dataset.cardId = card.id;
+            handleCardImageError(image, card); image.src = card.images.normal;
+            art.replaceChildren(image);
+          }
           element.querySelectorAll('[data-store-id]').forEach(link => {
             const site = storesForGame('pokemon').find(site => site.id === link.dataset.storeId);
             if (site) link.href = storeCardUrl(site, card);

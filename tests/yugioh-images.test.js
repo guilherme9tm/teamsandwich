@@ -61,3 +61,30 @@ test('Yu-Gi-Oh image failures are cached and HTML is never stored as artwork', a
     await assert.rejects(fs.access(path.join(root, '.cache/yugioh-images/123.jpg')));
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
+
+test('slow Yu-Gi-Oh artwork overlaps within a three-download limit instead of blocking the gallery', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'sandwich-ygo-'));
+  const release = [];
+  let active = 0, maximum = 0;
+  const get = createYugiohImages({ root, interval: 0, fetchImpl: async () => {
+    active++; maximum = Math.max(maximum, active);
+    await new Promise(resolve => release.push(resolve)); active--;
+    return new Response(Buffer.from([0xff, 0xd8, 0xff, 0xd9]), { headers: { 'Content-Type': 'image/jpeg' } });
+  } });
+  const jobs = [1, 2, 3, 4].map(id => get(String(id)));
+  try {
+    const deadline = Date.now() + 3000;
+    while (release.length < 3 && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(release.length, 3);
+    release.splice(0).forEach(resolve => resolve());
+    await Promise.all(jobs.slice(0, 3));
+    while (!release.length && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(release.length, 1); release.shift()();
+    await Promise.all(jobs);
+    assert.equal(maximum, 3);
+  } finally {
+    release.splice(0).forEach(resolve => resolve());
+    await Promise.allSettled(jobs);
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});

@@ -12,7 +12,7 @@ async function waitFor(predicate, message) {
   const deadline = Date.now() + 6000;
   while (!predicate()) { if (Date.now() > deadline) throw new Error(`Timed out: ${message}`); await new Promise(resolve => setTimeout(resolve, 20)); }
 }
-function page(file, query = '', { failure = false, pokemonFailure = false, disablePokemon = false, searchPages = null, rateFailure = false, lang = null, local = {}, standingsData = standings, ygoMissingPrintingPrice = false, storeOffers = null } = {}) {
+function page(file, query = '', { failure = false, pokemonFailure = false, disablePokemon = false, searchPages = null, rateFailure = false, lang = null, local = {}, standingsData = standings, ygoMissingPrintingPrice = false, storeOffers = null, pokemonSearchImage = true } = {}) {
   const html = fs.readFileSync(file, 'utf8');
   const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(match => match[1]);
   const errors = []; const requests = [];
@@ -52,7 +52,7 @@ function page(file, query = '', { failure = false, pokemonFailure = false, disab
           if (url.includes('/sets?abbreviation')) return Response.json([{ id: 'sv06' }]);
           if (url.endsWith('/sets/sv06')) return Response.json({ cards: [{ id: 'sv06-001', name: 'Tangela', localId: '001' }] });
           if (url.includes('/sets')) return Response.json([{ id: 'sv06', name: 'Twilight Masquerade', cardCount: { total: 226 } }]);
-          if (url.includes('/cards?')) return Response.json([{ id: 'sv06-001', name: 'Tangela', localId: '001', image: 'https://assets.tcgdex.net/en/sv/sv06/001' }]);
+          if (url.includes('/cards?')) return Response.json([{ id: 'sv06-001', name: 'Tangela', localId: '001', ...(pokemonSearchImage ? { image: 'https://assets.tcgdex.net/en/sv/sv06/001' } : {}) }]);
           return Response.json({ id: 'sv06-001', name: 'Tangela', localId: '001', image: 'https://assets.tcgdex.net/en/sv/sv06/001', rarity: 'Rare Holo', category: 'Pokemon', set: { id: 'sv06', name: 'Twilight Masquerade' }, legal: { standard: true }, variants_detailed: [{ type: 'normal', variantId: 'verified', thirdParty: { tcgplayer: 1 }, pricing: { tcgplayer: { unit: 'USD', normal: { productId: 1, marketPrice: 1.25 } } } }] });
         }
         if (url.includes('/sets')) return Response.json({ object: 'list', data: [{ code: 'one', name: 'First set', icon_svg_uri: 'https://example.com/set.svg', set_type: 'expansion', card_count: 100, released_at: '2026-11-01' }, { code: 'future', name: 'Future set', set_type: 'expansion', card_count: 200, released_at: '2999-01-01' }] });
@@ -108,6 +108,10 @@ test('home showcases provider card images and printing links for each game witho
       assert.equal(document.getElementById('heroCardCredit'), null);
       assert.equal(requests.filter(url => url.includes('/cards/named')).length, namedCalls);
       slots[0].querySelector('img').dispatchEvent(new dom.window.Event('error'));
+      if (game === 'pokemon') {
+        assert.ok(slots[0].querySelector('img').src.endsWith('/low.webp'));
+        slots[0].querySelector('img').dispatchEvent(new dom.window.Event('error'));
+      }
       assert.equal(slots[0].querySelector('img'), null);
       assert.match(slots[0].textContent, /Imagem indisponível/);
       assert.deepEqual(errors, []);
@@ -299,6 +303,26 @@ test('Pokémon search stays separate, hides Magic filters and enriches only visi
     assert.match(document.querySelector('.card-img-link').href, /game=pokemon/); assert.deepEqual(errors, []);
   } finally { dom.window.close(); }
 });
+test('Pokemon restores detail artwork omitted by search and sends named sets in every price lookup', async () => {
+  const { dom, requests, errors } = page('card.html', '?game=pokemon&name=Tangela', { pokemonSearchImage: false });
+  try {
+    const document = dom.window.document;
+    await waitFor(() => document.querySelector('.card-img-link img') && document.querySelector('.card-price')?.textContent.includes('1.75'), 'Pokemon artwork and retailer prices');
+    const image = document.querySelector('.card-img-link img');
+    assert.equal(image.src, 'https://assets.tcgdex.net/en/sv/sv06/001/high.webp');
+    image.dispatchEvent(new dom.window.Event('error'));
+    assert.equal(image.src, 'https://assets.tcgdex.net/en/sv/sv06/001/low.webp');
+    const lookups = requests.filter(url => url.startsWith('/api/store-price?'));
+    assert.ok(lookups.length > 0);
+    for (const url of lookups) {
+      const params = new URL(url, 'http://localhost').searchParams;
+      assert.equal(params.get('set'), 'Twilight Masquerade');
+      assert.equal(params.get('setCode'), 'sv06');
+    }
+    assert.deepEqual(errors, []);
+  } finally { dom.window.close(); }
+});
+
 test('Pokémon retailer links follow enriched printings and keep store preferences separate from Magic', async () => {
   const magicStores = JSON.stringify(['cardhoarder']);
   const { dom, errors } = page('card.html', '?game=pokemon&name=Tangela', { local: { stores: magicStores } });

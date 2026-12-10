@@ -217,3 +217,34 @@ test('uniform-price predictive products need no condition probe and still requir
   assert.equal(result.offers[0].price, 0.99); assert.equal(result.offers[0].available, true);
   assert.equal(calls, 2);
 });
+
+test('Silver Goblin condition searches use full names to retrieve Pokemon variants', async () => {
+  const queries = [];
+  const prices = createStorePrices({ stores: [{ ...stores[0], id: 'silvergoblin', games: ['pokemon'] }], fetchImpl: async url => {
+    if (url.endsWith('/cart.js')) return Response.json({ currency: 'CAD' });
+    const q = new URL(url).searchParams.get('q'); queries.push(q);
+    return Response.json({ resources: { results: { products: [{ title: 'Tangela (1) - Twilight Masquerade',
+      handle: 'tangela', type: 'Pokemon Single', available: true, price_min: '0.27', price_max: '0.50',
+      variants: q.endsWith('Near Mint') ? [{ id: 1, title: 'Near Mint', price: '0.27', available: true }] : []
+    }] } } });
+  } });
+  const data = await prices({ game: 'pokemon', name: 'Tangela', set: 'Twilight Masquerade', number: '001' });
+  assert.equal(data.offers[0].price, 0.27);
+  assert.ok(queries[1].endsWith('Near Mint'));
+});
+
+test('Face to Face Pokemon searches use the printed provider code to retain condition-specific results', async () => {
+  const queries = [];
+  const prices = createStorePrices({ stores: [{ ...stores[0], id: 'facetoface', games: ['pokemon'] }], fetchImpl: async url => {
+    if (url.endsWith('/cart.js')) return Response.json({ currency: 'CAD' });
+    const q = new URL(url).searchParams.get('q'); queries.push(q);
+    return Response.json({ resources: { results: { products: [{ title: 'Tangela - 001/167 - Common [sv06-001] [Non-Holo]',
+      handle: 'tangela', type: 'Singles', available: true, price_min: '0.23', price_max: '0.29',
+      variants: q.endsWith(' NM') ? [{ id: 1, title: 'NM', price: '0.29', available: true }] : []
+    }] } } });
+  } });
+  const data = await prices({ game: 'pokemon', name: 'Tangela', set: 'Twilight Masquerade', setCode: 'sv06', number: '001' });
+  assert.equal(queries[0], 'Tangela sv06-001');
+  assert.equal(queries[1], 'Tangela sv06-001 NM');
+  assert.equal(data.offers[0].price, 0.29);
+});

@@ -5,7 +5,8 @@ const path = require('node:path');
 function createYugiohImages({ root, fetchImpl = fetch, interval = 250 }) {
   const pending = new Map(), failures = new Map();
   const directory = path.join(root, '.cache', 'yugioh-images');
-  let queue = Promise.resolve(), nextStart = 0;
+  const lanes = Array.from({ length: 3 }, () => Promise.resolve());
+  let nextLane = 0, start = Promise.resolve();
   return async function getImage(id, kind = 'cards') {
     if (!['cards', 'sets'].includes(kind) || !(kind === 'cards' ? /^[1-9]\d{0,9}$/ : /^[A-Za-z0-9_-]{1,40}$/).test(id)) throw Object.assign(new Error('invalidQuery'), { status: 400 });
     const key = `${kind}/${id}`;
@@ -16,9 +17,11 @@ function createYugiohImages({ root, fetchImpl = fetch, interval = 250 }) {
     if (failures.get(key)?.until > Date.now()) throw Object.assign(new Error('sourceUnavailable'), { status: failures.get(key).status });
     if (!pending.has(key)) {
       if (pending.size >= 100) throw Object.assign(new Error('sourceBusy'), { status: 503 });
-      const task = queue.then(async () => {
-        await new Promise(resolve => setTimeout(resolve, Math.max(0, nextStart - Date.now())));
-        nextStart = Date.now() + interval;
+      const lane = nextLane++ % lanes.length;
+      const task = lanes[lane].then(async () => {
+        const turn = start;
+        start = turn.then(() => new Promise(resolve => setTimeout(resolve, interval)));
+        await turn;
         const response = await fetchImpl(`https://images.ygoprodeck.com/images/${kind}/${id}.jpg`, { signal: AbortSignal.timeout(15000), redirect: 'error' });
         if (!response.ok) throw Object.assign(new Error('sourceUnavailable'), { status: response.status === 404 ? 404 : 502 });
         if (!response.headers.get('content-type')?.startsWith('image/jpeg')) throw new Error('invalidResponse');
@@ -34,7 +37,7 @@ function createYugiohImages({ root, fetchImpl = fetch, interval = 250 }) {
         failures.set(key, { until: Date.now() + 60000, status: error.status || 502 });
         throw error;
       });
-      queue = task.catch(() => {});
+      lanes[lane] = task.catch(() => {});
       pending.set(key, task.finally(() => pending.delete(key)));
     }
     return pending.get(key);

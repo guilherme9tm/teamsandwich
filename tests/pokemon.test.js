@@ -52,3 +52,18 @@ test('Pocket directory is shared across parallel collection workers and output k
   assert.deepEqual(result.map(card => card.name), ['One', 'Two', 'Three']);
   await provider.search({ query: 'Four' }); assert.equal(seriesCalls, 1);
 });
+
+test('Pokemon search resolves set names before retailer lookups and retains a same-card low-resolution fallback', async () => {
+  let directories = 0, details = 0;
+  const provider = PokemonCards.createProvider({ fetchImpl: async url => {
+    if (url.includes('/series/')) return Response.json({ sets: [] });
+    if (url.includes('/sets?')) { directories++; return Response.json([{ id: 'sv06', name: 'Twilight Masquerade' }]); }
+    if (url.includes('/cards?')) return Response.json([{ id: 'sv06-001', localId: '001', name: 'Tangela', image: 'https://assets.tcgdex.net/en/sv/sv06/001' }]);
+    details++; throw new Error('Search must not download individual cards to identify their set');
+  } });
+  const { cards } = await provider.search({ query: 'Tangela' });
+  await provider.search({ query: 'Tangela', page: 2 });
+  assert.deepEqual(cards[0].collection, { id: 'sv06', name: 'Twilight Masquerade' });
+  assert.equal(cards[0].images.fallback, 'https://assets.tcgdex.net/en/sv/sv06/001/low.webp');
+  assert.equal(directories, 1); assert.equal(details, 0);
+});

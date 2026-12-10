@@ -20,7 +20,7 @@ const PokemonCards = (() => {
     return CardData.normalizeCard({ id: card.id, game: 'pokemon', source: 'tcgdex', name: card.name,
       collection: { id: card.set?.id || card.id.slice(0, card.id.lastIndexOf('-')), name: card.set?.name || null },
       number: card.localId, rarity: card.rarity || null,
-      images: card.image ? { small: `${card.image}/low.webp`, normal: `${card.image}/high.webp`, large: `${card.image}/high.webp` } : {},
+      images: card.image ? { small: `${card.image}/low.webp`, normal: `${card.image}/high.webp`, large: `${card.image}/high.webp`, fallback: `${card.image}/low.webp` } : {},
       prices: { usd: priceRecords.find(price => price.currency === 'USD' && price.variant === 'normal')?.value ?? null },
       fetchedAt: card._retrievedAt || new Date().toISOString(), metadata: { lang: 'en', detailed: !!card.category, type_line: [card.category, ...(card.types || [])].filter(Boolean).join(' · '),
         oracle_text: [...(card.abilities || []), ...(card.attacks || [])].map(effect => `${effect.name}${effect.damage ? ` (${effect.damage})` : ''}: ${effect.effect || ''}`).concat(card.effect || []).join('\n\n'),
@@ -89,7 +89,17 @@ const PokemonCards = (() => {
       if (category) params.set('category', `eq:${category}`);
       const data = await request(`/cards?${params}`, { signal });
       if (!Array.isArray(data) || data.some(card => !card.id || !card.name)) throw new CardData.DataError('invalidResponse', 502);
-      return { cards: data.filter(card => !excluded.has(card.id.slice(0, card.id.lastIndexOf('-')))).map(normalize), total: null, nextPage: data.length === perPage ? page + 1 : null };
+      // Search records omit set names. Resolve them once from the shared set
+      // directory before requesting retailer prices, rather than quoting "sv06".
+      const directory = await request('/sets?sort:field=releaseDate&sort:order=DESC', { signal }).catch(error => {
+        if (CardData.isAbort(error)) throw error;
+        return [];
+      });
+      const names = new Map((Array.isArray(directory) ? directory : []).map(set => [set.id, set.name]));
+      return { cards: data.filter(card => !excluded.has(card.id.slice(0, card.id.lastIndexOf('-')))).map(card => {
+        const id = card.set?.id || card.id.slice(0, card.id.lastIndexOf('-'));
+        return normalize({ ...card, set: { ...card.set, id, name: card.set?.name || names.get(id) || null } });
+      }), total: null, nextPage: data.length === perPage ? page + 1 : null };
     }
     async function get(id, options) {
       const excluded = await pocketSets();

@@ -7,17 +7,18 @@ const StorePrices = (() => {
       job().finally(() => { active--; pump(); });
     }
   }
-  function key(card) { return JSON.stringify([card.game, card.id, card.collection?.name, card.number]); }
+  function key(card) { return JSON.stringify([card.game, card.id, card.collection?.id, card.collection?.name, card.number, card.rarity]); }
   function get(card, stillVisible = () => true) {
     const id = key(card), hit = cache.get(id);
     if (hit?.expires > Date.now()) return Promise.resolve(hit.value);
     if (!pending.has(id)) {
+      const params = new URLSearchParams({ game: card.game, name: card.name, set: card.collection?.name || card.collection?.id || '',
+        setCode: card.game === 'pokemon' ? card.collection?.id || '' : '', number: card.number || '', rarity: card.rarity || '', printingId: card.id });
       const promise = new Promise(resolve => {
         queue.push(async () => {
           if (Date.now() < backendUnavailableUntil || !stillVisible()) { resolve(null); return; }
           let value = null;
           try {
-            const params = new URLSearchParams({ game: card.game, name: card.name, set: card.collection?.name || card.collection?.id || '', number: card.number || '', rarity: card.rarity || '', printingId: card.id });
             const response = await fetch(`/api/store-price?${params}`, { signal: AbortSignal.timeout(60000) });
             if ([404, 405].includes(response.status)) backendUnavailableUntil = Date.now() + 60000;
             if (response.ok) { const data = await response.json(); if (Array.isArray(data.offers)) value = data; }
@@ -58,11 +59,13 @@ const StorePrices = (() => {
   async function enrich(cards) {
     const batch = ++generation;
     const entries = cards.filter(card => card.id && !card._notFound);
-    pageKeys = new Set(entries.map(key));
+    const keys = entries.map(key);
+    pageKeys = new Set(keys);
     // Load the whole page, including cards below the fold. Commit once so
     // prices and price sorting do not jump with each individual response.
-    const results = await Promise.all(entries.map(card => get(card, () => pageKeys.has(key(card)))));
+    const results = await Promise.all(entries.map((card, index) => get(card, () => pageKeys.has(keys[index]))));
     if (batch !== generation || typeof document === 'undefined') return;
+    if (entries.some((card, index) => key(card) !== keys[index])) return enrich(cards);
     let changed = false;
     entries.forEach((card, index) => {
       changed ||= card._storePriceData !== results[index];

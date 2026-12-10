@@ -1,10 +1,26 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { once } = require('node:events');
-const { createStoreLinks } = require('../server/store-links');
+const { createStoreLinks, matches } = require('../server/store-links');
 const { createServer } = require('../server');
 const card = { game: 'yugioh', name: 'Cyber Dragon', set: 'Battles of Legend', number: 'BLC1-EN021', rarity: 'Ultra Rare' };
 const product = { title: 'Cyber Dragon - BLC1-EN021 - Ultra Rare', url: '/products/cyber-dragon-blc1-en021?tracking=1' };
+
+test('Yu-Gi-Oh matches complete names with internal dashes and parentheses without accepting another card', () => {
+  const card = { game: 'yugioh', name: 'Black Luster Soldier - Envoy of the Beginning', number: 'IOC-025', rarity: 'Ultra Rare' };
+  assert.equal(matches({ title: `${card.name} - IOC-025 - Ultra Rare` }, card), true);
+  assert.equal(matches({ title: `${card.name} [IOC-025] [Ultra Rare]` }, card), true);
+  assert.equal(matches({ title: `${card.name} Reborn - IOC-025 - Ultra Rare` }, card), false);
+  assert.equal(matches({ title: 'Dark Magician (Arkana) - YGLD-ENB02 - Ultra Rare' }, { ...card, name: 'Dark Magician (Arkana)', number: 'YGLD-ENB02' }), true);
+});
+
+test('Pokemon provider printing codes establish the exact set when the retailer title omits its name', () => {
+  const card = { game: 'pokemon', name: 'Tangela', set: 'Twilight Masquerade', setCode: 'sv06', number: '001' };
+  assert.equal(matches({ title: 'Tangela - 001/167 - Common [sv06-001] [Non-Holo]' }, card), true);
+  assert.equal(matches({ title: 'Tangela - 001/167 - Common [other-001] [Non-Holo]' }, card), false);
+  assert.equal(matches({ title: 'Tangela - 002/167 - Common [sv06-002] [Non-Holo]' }, card), false);
+  assert.equal(matches({ title: 'Tangela - 001/167 - Common [sv06-001] [Non-Holo]' }, { ...card, setCode: '' }), false);
+});
 
 test('store links resolve exact products independently of price, stock and currency and cache requests', async () => {
   let calls = 0;

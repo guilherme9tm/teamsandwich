@@ -14,6 +14,7 @@ test('Yu-Gi-Oh printings expose their own prices and representative images witho
   const a = Yugioh.normalize(rawYgo, rawYgo.card_sets[0], { 1: 'assets/images/yugioh/1.jpg' });
   const b = Yugioh.normalize(rawYgo, rawYgo.card_sets[1]);
   assert.notEqual(a.id, b.id); assert.equal(a.rarity, 'Rare'); assert.equal(a.images.normal, 'assets/images/yugioh/1.jpg');
+  assert.equal(a.images.fallback, '/api/yugioh/images/1.jpg');
   assert.equal(b.images.normal, '/api/yugioh/images/1.jpg');
   assert.equal(a.metadata.reportedPrice.value, '2'); assert.equal(Prices.main(a).value, 2);
   assert.equal(Prices.main(b).value, 10); assert.equal(Prices.main(a).currency, 'USD');

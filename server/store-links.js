@@ -11,13 +11,17 @@ function matches(product, card) {
     if (alternate(title) !== alternate(card.name)) return false;
   }
   // A name prefix must end at an edition delimiter, not at another card's name.
-  const base = title.split(/\s+[–—|]|\s+-\s+|\s*[\[({#]/)[0].trim();
-  if (normalize(base) !== normalize(name)) return false;
+  // Names can themselves contain parentheses or spaced dashes (Yu-Gi-Oh).
+  // Accept a complete name only at an edition boundary, never a name prefix.
+  const boundaries = [...title.matchAll(/\s+[–—|]|\s+-\s+|\s*[\[({#]/g)].map(match => match.index);
+  if (![title.length, ...boundaries].some(end => normalize(title.slice(0, end)) === normalize(name))) return false;
   if (/\b(bundle|playset|booster|sleeves|deck box)\b/i.test(title)) return false;
   const context = normalize(`${title} ${product.vendor || ''} ${(product.tags || []).join(' ')}`);
   const contains = value => (` ${context} `).includes(` ${normalize(value)} `);
   if (card.number && !contains(card.number) && !contains(String(card.number).replace(/^0+(?=\d)/, ''))) return false;
-  if (card.set && (!card.number || /^\d+[a-z]?$/i.test(card.number)) && !contains(card.set)) return false;
+  const pokemonCode = card.game === 'pokemon' && card.setCode && card.number
+    && contains(`${card.setCode}-${card.number}`);
+  if (card.set && (!card.number || /^\d+[a-z]?$/i.test(card.number)) && !contains(card.set) && !pokemonCode) return false;
   if (card.rarity && card.game === 'yugioh' && !contains(card.rarity)) return false;
   return true;
 }

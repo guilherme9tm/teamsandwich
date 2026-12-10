@@ -69,7 +69,8 @@ function createServer({ apiKey = process.env.TOPDECK_API_KEY, fetchImpl = fetch,
         return response.end(request.method === 'HEAD' ? undefined : data);
       }
       if (url.pathname === '/api/store-price') {
-        const card = Object.fromEntries(['game', 'name', 'set', 'number', 'rarity'].map(key => [key, (url.searchParams.get(key) || '').trim()]));
+        const card = Object.fromEntries(['game', 'name', 'set', 'setCode', 'number', 'rarity'].map(key => [key, (url.searchParams.get(key) || '').trim()]));
+        if (card.setCode && !/^[A-Za-z0-9-]{1,40}$/.test(card.setCode)) return json(response, 400, { error: 'invalidQuery' });
         if (!['mtg', 'pokemon', 'yugioh', 'onepiece'].includes(card.game) || !card.name || card.name.length > 200 || card.set.length > 160 || card.number.length > 40 || card.rarity.length > 100) return json(response, 400, { error: 'invalidQuery' });
         return json(response, 200, await storePrices(card));
       }

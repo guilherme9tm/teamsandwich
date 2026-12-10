@@ -3,7 +3,7 @@ const { matches } = require('./store-links');
 const conditions = {
   '401games': ['NM', 'LP', 'MP', 'HP', 'DMG'],
   facetoface: ['NM', 'PL', 'HP', 'DMG'],
-  silvergoblin: ['NM', 'LP', 'MP', 'HP', 'DMG'],
+  silvergoblin: ['Near Mint', 'Lightly Played', 'Moderately Played', 'Heavily Played', 'Damaged'],
   cardbrawlers: ['Near Mint', 'Lightly Played', 'Moderately Played', 'Heavily Played', 'Damaged'],
   locallegends: ['Near Mint', 'Lightly Played', 'Moderately Played', 'Heavily Played', 'Damaged']
 };
@@ -68,7 +68,9 @@ function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now
     async function searchProducts(condition = '') {
       // Collector numbers repeat across games and sets. Searching only for the
       // number fills Shopify's ten-result window with unrelated products.
-      const params = new URLSearchParams({ q: [card.name, card.set, card.number, condition].filter(Boolean).join(' '),
+      const identity = card.game === 'pokemon' && store.id === 'facetoface' && card.setCode && card.number
+        ? [card.name, `${card.setCode}-${card.number}`] : [card.name, card.set, card.number];
+      const params = new URLSearchParams({ q: [...identity, condition].filter(Boolean).join(' '),
         'resources[type]': 'product', 'resources[limit]': '10', 'resources[options][fields]': 'title,tag,variants.title' });
       const search = await json(origin, `/search/suggest.json?${params}`, signal);
       const candidates = search.resources?.results?.products;
