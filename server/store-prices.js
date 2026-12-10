@@ -55,7 +55,10 @@ function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now
     }
     if (cart.currency !== 'CAD') return [];
     async function searchProducts(condition = '') {
-      const params = new URLSearchParams({ q: [card.number || card.name, condition].filter(Boolean).join(' '), 'resources[type]': 'product', 'resources[limit]': '10' });
+      // Collector numbers repeat across games and sets. Searching only for the
+      // number fills Shopify's ten-result window with unrelated products.
+      const params = new URLSearchParams({ q: [card.name, card.set, card.number, condition].filter(Boolean).join(' '),
+        'resources[type]': 'product', 'resources[limit]': '10', 'resources[options][fields]': 'title,tag,variants.title' });
       const search = await json(origin, `/search/suggest.json?${params}`, signal);
       const candidates = search.resources?.results?.products;
       if (!Array.isArray(candidates)) throw new Error('invalidResponse');

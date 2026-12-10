@@ -3,6 +3,30 @@ const assert = require('node:assert/strict');
 const { createStorePrices } = require('../server/store-prices');
 const stores = [{ id: 'test', name: 'Test', origin: 'https://store.example', active: true, games: ['mtg'] }];
 const card = { game: 'mtg', name: 'Lightning Bolt', set: 'Magic 2010', number: '146' };
+test('price discovery scopes repeated collector numbers to the card and set, including condition probes', async () => {
+  const queries = [];
+  const item = { title: 'Lightning Bolt [146] [Magic 2010]', handle: 'bolt', type: 'MTG Single',
+    available: true, price_min: '1.25', price_max: '2.50', variants: [] };
+  const prices = createStorePrices({ stores: [{ ...stores[0], id: '401games' }], fetchImpl: async url => {
+    if (url.endsWith('/cart.js')) return Response.json({ currency: 'CAD' });
+    const params = new URL(url).searchParams, query = params.get('q');
+    queries.push(query);
+    assert.equal(params.get('resources[options][fields]'), 'title,tag,variants.title');
+    // A number-only search is crowded out by unrelated singles.
+    const scoped = query.startsWith('Lightning Bolt Magic 2010 146');
+    const variants = query.endsWith(' NM') ? [{ id: 1, title: 'NM', price: '1.25', available: true }] : [];
+    return Response.json({ resources: { results: { products: scoped
+      ? [{ ...item, variants }, { ...item, handle: 'wrong-edition', title: 'Lightning Bolt [146] [Other Set]', variants }]
+      : [{ title: 'Other Card [146] [Magic 2010]', handle: 'other' }] } } });
+  } });
+  const result = await prices(card);
+  assert.equal(queries[0], 'Lightning Bolt Magic 2010 146');
+  assert.equal(queries[1], 'Lightning Bolt Magic 2010 146 NM');
+  assert.equal(result.offers.length, 1);
+  assert.equal(result.offers[0].price, 1.25);
+  assert.match(result.offers[0].url, /\/products\/bolt\?variant=1$/);
+});
+
 test('public API offers require CAD, exact printing, integer cents and explicit stock; deduplicate/cache requests', async () => {
   let calls = 0;
   const prices = createStorePrices({ stores, fetchImpl: async url => {
