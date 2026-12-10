@@ -64,7 +64,7 @@ test('a different collector number and a retailer 429 never become a selected-pr
   await limited(card); await limited({ ...card, number: '147' }); assert.equal(calls, 1);
 });
 
-test('frontend limits visible-card lookups to two requests and keeps failure results separate from references', async () => {
+test('frontend overlaps six price lookups and keeps failure results separate from references', async () => {
   const vm = require('node:vm'), fs = require('node:fs');
   let active = 0, maximum = 0;
   const release = [];
@@ -74,13 +74,13 @@ test('frontend limits visible-card lookups to two requests and keeps failure res
     return Response.json({ offers: [] });
   } });
   vm.runInContext(fs.readFileSync('js/store-prices.js', 'utf8') + '\nglobalThis.prices = StorePrices;', context);
-  const cards = [1, 2, 3].map(id => ({ game: 'mtg', id: String(id), name: 'Bolt', collection: { name: 'Set' }, number: String(id) }));
+  const cards = Array.from({ length: 7 }, (_, index) => ({ game: 'mtg', id: String(index), name: 'Bolt', collection: { name: 'Set' }, number: String(index) }));
   const jobs = cards.map(card => context.prices.get(card));
-  assert.equal(release.length, 2);
-  release.shift()(); release.shift()();
+  assert.equal(release.length, 6);
+  release.splice(0).forEach(resolve => resolve());
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(release.length, 1); release.shift()();
-  await Promise.all(jobs); assert.equal(maximum, 2);
+  await Promise.all(jobs); assert.equal(maximum, 6);
   assert.equal(cards[0].prices, undefined);
 });
 
@@ -97,6 +97,83 @@ test('headline price is the lowest confirmed CAD offer in stock among selected s
   selected = ['a']; assert.equal(context.prices.main(card).value, 4);
   selected = []; assert.equal(context.prices.main(card), null);
   assert.equal(context.prices.main({ prices: { usd: '100' } }), null);
+});
+
+function pricePage() {
+  const vm = require('node:vm'), fs = require('node:fs');
+  const release = new Map(), scheduled = [];
+  let elements = [];
+  const context = vm.createContext({ AbortSignal, Date, URLSearchParams,
+    document: { querySelectorAll: () => elements },
+    getSelected: () => ['test'], I18N: { current: 'en', t: key => key },
+    CardPrices: { format: price => price ? `CAD ${price.value}` : null },
+    setTimeout: callback => scheduled.push(callback), applyFilters: () => {},
+    IntersectionObserver: class { constructor() { throw new Error('Prices must load below the fold too'); } },
+    fetch: async url => {
+      const id = new URL(url, 'http://localhost').searchParams.get('printingId');
+      await new Promise(resolve => release.set(id, resolve));
+      return Response.json({ offers: [{ storeId: 'test', price: Number(id), currency: 'CAD', available: true, url: 'https://store.example/products/test' }] });
+    }
+  });
+  vm.runInContext(fs.readFileSync('js/store-prices.js', 'utf8') + '\nglobalThis.prices = StorePrices;', context);
+  return { prices: context.prices, release, scheduled, show(ids) {
+    elements = ids.map(id => ({ dataset: { printingId: String(id) }, price: { textContent: 'pending' }, querySelector() { return this.price; } }));
+    return elements;
+  } };
+}
+
+test('all page prices commit together after out-of-order responses and schedule sorting once', async () => {
+  const page = pricePage(), elements = page.show([1, 2, 3]);
+  const cards = [1, 2, 3].map(id => ({ game: 'mtg', id: String(id), name: 'Bolt' }));
+  const done = page.prices.enrich(cards);
+  assert.equal(page.release.size, 3);
+  page.release.get('2')();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(elements.map(element => element.price.textContent), ['pending', 'pending', 'pending']);
+  assert.ok(cards.every(card => card._storePriceData === undefined));
+  page.release.get('3')(); page.release.get('1')();
+  await done;
+  assert.deepEqual(elements.map(element => element.price.textContent), ['CAD 1', 'CAD 2', 'CAD 3']);
+  assert.equal(page.scheduled.length, 1);
+});
+
+test('a new page ignores stale responses and a rerender reuses pending page lookups', async () => {
+  const page = pricePage(); page.show([1]);
+  const old = { game: 'mtg', id: '1', name: 'Old' }, current = { game: 'mtg', id: '2', name: 'Current' };
+  const first = page.prices.enrich([old]);
+  const elements = page.show([2]);
+  const second = page.prices.enrich([current]), rerender = page.prices.enrich([current]);
+  assert.equal(page.release.size, 2);
+  page.release.get('2')(); await Promise.all([second, rerender]);
+  assert.equal(elements[0].price.textContent, 'CAD 2');
+  page.release.get('1')(); await first;
+  assert.equal(old._storePriceData, undefined);
+  assert.equal(elements[0].price.textContent, 'CAD 2');
+  assert.equal(page.scheduled.length, 1);
+});
+
+test('the server overlaps slow store responses within a three-request limit and shares currency discovery', async () => {
+  let carts = 0, active = 0, maximum = 0;
+  const release = [];
+  const prices = createStorePrices({ stores, fetchImpl: async url => {
+    if (url.endsWith('/cart.js')) { carts++; return Response.json({ currency: 'CAD' }); }
+    active++; maximum = Math.max(maximum, active);
+    await new Promise(resolve => release.push(resolve)); active--;
+    return Response.json({ resources: { results: { products: [] } } });
+  } });
+  const jobs = Array.from({ length: 6 }, (_, index) => prices({ ...card, number: String(index) }));
+  async function waitForThree() {
+    const deadline = Date.now() + 3000;
+    while (release.length < 3 && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(release.length, 3);
+  }
+  await waitForThree();
+  assert.equal(carts, 1); assert.equal(active, 3);
+  release.splice(0).forEach(resolve => resolve());
+  await waitForThree();
+  release.splice(0).forEach(resolve => resolve());
+  await Promise.all(jobs);
+  assert.equal(maximum, 3);
 });
 
 test('Shopify predictive variants supply real decimal CAD quotes without requesting the throttled product endpoint', async () => {

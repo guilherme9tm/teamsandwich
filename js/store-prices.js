@@ -2,7 +2,7 @@ const StorePrices = (() => {
   const cache = new Map(), pending = new Map(), queue = [];
   let active = 0, backendUnavailableUntil = 0;
   function pump() {
-    while (active < 2 && queue.length) {
+    while (active < 6 && queue.length) {
       const job = queue.shift(); active++;
       job().finally(() => { active--; pump(); });
     }
@@ -53,31 +53,27 @@ const StorePrices = (() => {
     refreshScheduled = true;
     setTimeout(() => { refreshScheduled = false; applyFilters(false, true); }, 100);
   }
-  async function enrichNow(cards) {
-    await Promise.all(cards.filter(card => card.id && !card._notFound).map(async card => {
-      const data = await get(card, () => typeof document !== 'undefined' && [...document.querySelectorAll('.card[data-printing-id]')].some(element => element.dataset.printingId === card.id));
-      if (typeof document === 'undefined') return;
-      const changed = card._storePriceData !== data;
-      card._storePriceData = data;
-      document.querySelectorAll('.card[data-printing-id]').forEach(element => {
-        if (element.dataset.printingId === card.id) paintPrice(element.querySelector('.card-price'), card);
-      });
-      if (changed) refreshSort();
-    }));
-  }
-  let observer;
-  function enrich(cards) {
-    if (typeof IntersectionObserver === 'undefined') return enrichNow(cards);
-    observer?.disconnect();
-    const byId = new Map(cards.map(card => [card.id, card]));
-    observer = new IntersectionObserver(entries => {
-      for (const entry of entries) if (entry.isIntersecting) {
-        observer.unobserve(entry.target);
-        const card = byId.get(entry.target.dataset.printingId);
-        if (card) void enrichNow([card]);
-      }
+  let generation = 0;
+  let pageKeys = new Set();
+  async function enrich(cards) {
+    const batch = ++generation;
+    const entries = cards.filter(card => card.id && !card._notFound);
+    pageKeys = new Set(entries.map(key));
+    // Load the whole page, including cards below the fold. Commit once so
+    // prices and price sorting do not jump with each individual response.
+    const results = await Promise.all(entries.map(card => get(card, () => pageKeys.has(key(card)))));
+    if (batch !== generation || typeof document === 'undefined') return;
+    let changed = false;
+    entries.forEach((card, index) => {
+      changed ||= card._storePriceData !== results[index];
+      card._storePriceData = results[index];
     });
-    document.querySelectorAll('.card[data-printing-id]').forEach(element => observer.observe(element));
+    const byId = new Map(entries.map(card => [card.id, card]));
+    document.querySelectorAll('.card[data-printing-id]').forEach(element => {
+      const card = byId.get(element.dataset.printingId);
+      if (card) paintPrice(element.querySelector('.card-price'), card);
+    });
+    if (changed) refreshSort();
   }
   return { get, best, main, paintPrice, enrich };
 })();

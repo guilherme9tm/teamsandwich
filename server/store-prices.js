@@ -21,11 +21,20 @@ const sources = ['facetoface', 'silvergoblin', '401games', 'cardbrawlers', 'loca
   return { ...store, origin: new URL(store.searchUrlTemplate.mtg).origin };
 });
 function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now } = {}) {
-  const cache = new Map(), pending = new Map(), cooldown = new Map(), tails = new Map(), currencies = new Map(), responses = new Map();
+  const cache = new Map(), pending = new Map(), cooldown = new Map(), pools = new Map(), currencies = new Map(), responses = new Map(), downloads = new Map();
   async function json(origin, path, signal) {
-    const job = (tails.get(origin) || Promise.resolve()).then(async () => {
-      const key = origin + path;
+    const key = origin + path;
+    if (responses.get(key)?.expires > now()) return responses.get(key).data;
+    if (downloads.has(key)) return downloads.get(key);
+    if (!pools.has(origin)) pools.set(origin, { lanes: Array.from({ length: 3 }, () => Promise.resolve()), next: 0, start: Promise.resolve() });
+    const pool = pools.get(origin), lane = pool.next++ % pool.lanes.length;
+    const job = pool.lanes[lane].then(async () => {
       if (responses.get(key)?.expires > now()) return responses.get(key).data;
+      // Overlap slow responses, while keeping starts paced and at most three
+      // requests active per shop. Shared requests (e.g. cart.js) download once.
+      const turn = pool.start;
+      pool.start = turn.then(() => new Promise(resolve => setTimeout(resolve, 150)));
+      await turn;
       if (signal?.aborted) throw new Error('requestTimeout');
       if ((cooldown.get(origin) || 0) > now()) throw new Error('rateLimited');
       const timeout = AbortSignal.timeout(8000);
@@ -42,8 +51,10 @@ function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now
       responses.set(key, { data, expires: now() + 600000 });
       return data;
     });
-    tails.set(origin, job.catch(() => {}).then(() => new Promise(resolve => setTimeout(resolve, 150))));
-    return job;
+    pool.lanes[lane] = job.catch(() => {});
+    const download = job.finally(() => downloads.delete(key));
+    downloads.set(key, download);
+    return download;
   }
   async function fromStore(store, card, signal) {
     if (card.number && /^\d+[a-z]?$/i.test(card.number) && !card.set) return [];
