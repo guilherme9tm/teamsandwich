@@ -438,7 +438,7 @@ test('sold-out cards retain artwork, a direct store page and a clearly marked st
     const link = document.querySelector('[data-store-id="401games"]');
     assert.equal(link.href, offer.url);
     assert.match(link.querySelector('.store-quote').textContent, /4.25.*Out of stock/);
-    assert.ok(!document.querySelector('.primary-price-panel > strong').textContent.includes('4.25'));
+    assert.match(document.querySelector('.primary-price-panel > strong').textContent, /4.25.*Out of stock/);
     assert.match(document.querySelector('[role="status"]').textContent, /card remains available here/);
     assert.deepEqual(errors, []);
   } finally { dom.window.close(); }
@@ -489,12 +489,12 @@ test('Pokemon directory failures offer retry without loading mixed cards', async
   } finally { dom.window.close(); }
 });
 
-test('details keep missing regular price unavailable and load per-printing comparisons automatically', async () => {
+test('details label the available foil reference when regular and store prices are missing', async () => {
   const { dom, errors } = page('card-detail.html', '?id=second-print');
   try {
     const document = dom.window.document;
     await waitFor(() => document.querySelectorAll('.printing-price-row').length === 2, 'printing comparisons');
-    assert.equal(document.querySelector('.primary-price-panel > strong').textContent, 'Price unavailable');
+    assert.match(document.querySelector('.primary-price-panel > strong').textContent, /General reference:.*11\.20.*foil/);
     assert.match(document.querySelector('.variant-prices').textContent, /CAD/);
     assert.match(document.querySelector('.variant-prices').textContent, /11\.20/);
     assert.equal(document.querySelector('.primary-price-panel').nextElementSibling, document.querySelector('.detail-stores-section'));
@@ -810,14 +810,14 @@ test('expanded games render directories, exact printing details and no Magic leg
   }
 });
 
-test('missing store offers never fall back to Yu-Gi-Oh market references in the headline price', async () => {
+test('missing store offers show clearly labeled Yu-Gi-Oh market references in the headline price', async () => {
   const catalog = page('card.html', '?game=yugioh&set=Starter%20Deck%20Yugi', { ygoMissingPrintingPrice: true, lang: 'pt', storeOffers: [] });
   const details = page('card-detail.html', '?game=yugioh&id=46986414~SDY-006~Ultra%2520Rare', { ygoMissingPrintingPrice: true, lang: 'pt', storeOffers: [] });
   try {
     await waitFor(() => catalog.dom.window.document.querySelector('.card-price'), 'fallback catalog price');
     await waitFor(() => details.dom.window.document.querySelector('.primary-price-panel > strong'), 'fallback detail price');
     for (const text of [catalog.dom.window.document.querySelector('.card-price').textContent, details.dom.window.document.querySelector('.primary-price-panel > strong').textContent]) {
-      assert.equal(text, catalog.dom.window.eval("I18N.t('priceUnavailable')"));
+      assert.match(text, /Referência geral:/);
     }
     assert.deepEqual([...catalog.errors, ...details.errors], []);
   } finally { catalog.dom.window.close(); details.dom.window.close(); }

@@ -121,3 +121,39 @@ test('HTTP stream delivers a confirmed quote while another shop is blocked', asy
     while (!(await reader.read()).done) { /* Drain the final snapshots. */ }
   } finally { releaseSlow(); await new Promise(resolve => server.close(resolve)); }
 });
+
+test('MTG offers without a collector number are exposed as edition prices, never as exact printing quotes', async () => {
+  const prices = createStorePrices({ stores: [store], fetchImpl: async url => {
+    if (url.endsWith('/cart.js')) return Response.json({ currency: 'CAD' });
+    return Response.json({ resources: { results: { products: [
+      { ...product, title: 'Lightning Bolt (M10)', vendor: 'Magic 2010' },
+      { ...product, title: 'Lightning Bolt (4ED)', vendor: 'Fourth Edition', handle: 'wrong-set' }
+    ] } } });
+  } });
+  const data = await prices(card);
+  assert.equal(data.offers.length, 1);
+  assert.equal(data.offers[0].price, 1.25);
+  assert.equal(data.offers[0].matchLevel, 'edition');
+  const display = frontend({ getSelected: () => ['401games'], I18N: { current: 'en', t: key => key },
+    CardPrices: { format: price => `CAD ${price.value}` } });
+  const selected = { ...card, _storePriceData: data };
+  assert.equal(display.main(selected), null);
+  assert.equal(display.display(selected).kind, 'edition');
+  assert.match(display.display(selected).text, /1.25.*editionPrice/);
+});
+
+test('display replaces missing store prices with labeled references and keeps partial lookups loading', () => {
+  const display = frontend({ getSelected: () => ['401games'], I18N: { current: 'en', t: key => key },
+    CardPrices: { main: card => card.reference, formatReference: price => `Reference: USD ${price.value}` } });
+  const selected = { ...card, reference: { value: 2, currency: 'USD', market: 'TCGplayer', variant: 'normal' },
+    _storePriceData: { offers: [], complete: true } };
+  assert.equal(display.display(selected).text, 'Reference: USD 2');
+  assert.equal(display.display(selected).kind, 'reference');
+  assert.equal(display.main(selected), null);
+  assert.match(display.caption(selected), /TCGplayer/);
+  delete selected.reference;
+  selected._storePriceData.complete = false;
+  assert.equal(display.display(selected).text, 'loadingStorePrices');
+  selected._storePriceData.complete = true;
+  assert.equal(display.display(selected).text, 'priceUnavailable');
+});

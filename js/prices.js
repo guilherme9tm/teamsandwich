@@ -73,7 +73,14 @@ const CardPrices = (() => {
     const markets = [...new Set(entries(card).map(price => price.market))].join('/') || 'TCGplayer/Cardmarket';
     return I18N.t('referencePriceNote').replace('{market}', markets).replace('{date}', validRates(rates) ? rates.date : I18N.t('exchangeRateUnavailable'));
   }
-  return { referenceNote, entries, main, format, toCAD, loadRates, get rateDate() { return validRates(rates) ? rates.date : null; } };
+  function formatReference(price, lang = 'en') {
+    if (!price || !Number.isFinite(price.value) || price.value < 0 || !['CAD', 'USD', 'EUR'].includes(price.currency)) return null;
+    const amount = format({ ...price, generalReference: false }, lang)
+      || new Intl.NumberFormat(lang, { style: 'currency', currency: price.currency, currencyDisplay: 'code' }).format(price.value);
+    const label = typeof I18N !== 'undefined' ? I18N.t('generalPriceReference') : 'General reference: {price}';
+    return label.replace('{price}', amount) + (price.variant && price.variant !== 'normal' ? ` · ${price.variant}` : '');
+  }
+  return { referenceNote, entries, main, format, formatReference, toCAD, loadRates, get rateDate() { return validRates(rates) ? rates.date : null; } };
 })();
 if (typeof module !== 'undefined') module.exports = CardPrices;
 if (typeof window !== 'undefined') {

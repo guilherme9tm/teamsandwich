@@ -93,7 +93,7 @@ function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now
       rememberProducts(store.id, card, products);
       publish([], products.map(item => ({ storeId: store.id, storeName: store.name,
         url: `${origin}/products/${item.handle}`, available: typeof item.available === 'boolean' ? item.available : null })));
-      return products.filter(item => matches(item, card));
+      return products;
     }
     // Product discovery is independent of currency and stock. A currency failure
     // must not hide an otherwise valid (possibly sold-out) product page.
@@ -108,6 +108,7 @@ function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now
       const url = `${origin}/products/${encodeURIComponent(item.handle)}${variant.id != null ? `?variant=${variant.id}` : ''}`;
       if (offers.some(offer => offer.url === url)) return;
       offers.push({ storeId: store.id, storeName: store.name, game: card.game, name: card.name, set: card.set, number: card.number,
+        matchLevel: matches(item, card) ? 'printing' : 'edition',
         currency: 'CAD', price: cents / 100, available: variant.available, variant: variant.title || null,
         url, checkedAt: new Date(now()).toISOString() });
       publish(offers, []);
@@ -135,7 +136,7 @@ function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now
     }
     for (const item of candidates.slice(0, 3)) {
       const product = await json(origin, `/products/${encodeURIComponent(item.handle)}.js`, signal);
-      if (!matches(product, card) || !/single/i.test(product.type || '') || /\b(lot|playset|bundle|booster|box)\b/i.test(product.title)) continue;
+      if (!matchesLink(product, card) || !/single/i.test(product.type || '') || /\b(lot|playset|bundle|booster|box)\b/i.test(product.title)) continue;
       for (const variant of product.variants || []) {
         if (!Number.isSafeInteger(variant.price) || variant.price < 0 || typeof variant.available !== 'boolean' || !Number.isSafeInteger(variant.id)) continue;
         add(item, variant, variant.price);

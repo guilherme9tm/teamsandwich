@@ -25,8 +25,7 @@ function renderCardElement(cardData, selected = getSelected(false)) {
   const currentLang = 'en';
   let img = getCardImageUrl(cardData, currentLang);
 
-  const price = StorePrices.main(cardData);
-  const cad = CardPrices.format(price, I18N.current) || I18N.t('priceUnavailable');
+  const cad = StorePrices.display(cardData).text;
 
   const card = document.createElement("div");
   card.className = "card";
@@ -42,7 +41,7 @@ function renderCardElement(cardData, selected = getSelected(false)) {
     <div class="card-copy">
     ${cardData._deck ? `<span class="deck-card-badge">${cardData._deck.quantity} × · ${I18N.t(cardData._deck.section === 'sideboard' ? 'sideboard' : 'mainDeck')}</span>` : ''}
     <div class="card-price-row">
-      <em class="card-price">${cad}</em>
+      <em class="card-price">${escapeHTML(cad)}</em>
       <div class="card-actions-row">
         <button type="button" class="toggle-btn" onclick="toggleCard(this)" aria-expanded="false" data-i18n-aria="quickPreviewTooltip" data-i18n-title="quickPreviewTooltip" aria-label="${I18N.t('quickPreviewTooltip')}" title="${I18N.t('quickPreviewTooltip')}">${STORE_ACTION_SVG}</button>
       </div>

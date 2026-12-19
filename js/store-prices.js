@@ -1,6 +1,6 @@
 const StorePrices = (() => {
   const cache = new Map(), pending = new Map(), subscribers = new Map(), queue = [];
-  const storageKey = 'storePrices.v2';
+  const storageKey = 'storePrices.v3';
   if (typeof AppStorage !== 'undefined') {
     const saved = AppStorage.session.readJSON(storageKey, []);
     if (Array.isArray(saved)) for (const entry of saved.slice(-300)) {
@@ -69,7 +69,7 @@ const StorePrices = (() => {
   function data(card) { return card._storePriceData ?? (cache.get(key(card))?.expires > Date.now() ? cache.get(key(card)).value : null); }
   function best(card, data = StorePrices.data(card)) {
     const selected = getSelected(false);
-    return (data?.offers || []).filter(offer => offer.currency === 'CAD' && offer.available === true
+    return (data?.offers || []).filter(offer => offer.currency === 'CAD' && offer.available === true && offer.matchLevel !== 'edition'
       && Number.isFinite(offer.price) && offer.price >= 0 && /^https:\/\//.test(offer.url) && selected.includes(offer.storeId))
       .sort((a, b) => a.price - b.price)[0] || null;
   }
@@ -77,12 +77,39 @@ const StorePrices = (() => {
     const offer = best(card);
     return offer ? { ...offer, value: offer.price } : null;
   }
+  function display(card) {
+    const exact = best(card);
+    if (exact) return { price: { ...exact, value: exact.price }, kind: 'store', text: CardPrices.format({ ...exact, value: exact.price }, I18N.current) };
+    const selected = getSelected(false);
+    const offer = (data(card)?.offers || []).filter(offer => selected.includes(offer.storeId) && offer.currency === 'CAD'
+      && typeof offer.available === 'boolean' && Number.isFinite(offer.price) && offer.price >= 0 && /^https:\/\//.test(offer.url))
+      .sort((a, b) => Number(b.available) - Number(a.available) || a.price - b.price)[0];
+    if (offer) {
+      const price = { ...offer, value: offer.price };
+      return { price, kind: offer.matchLevel === 'edition' ? 'edition' : 'soldOut',
+        text: [CardPrices.format(price, I18N.current), offer.matchLevel === 'edition' ? I18N.t('editionPrice') : '',
+          !offer.available ? I18N.t('outOfStock') : ''].filter(Boolean).join(' · ') };
+    }
+    const reference = CardPrices.main?.(card) || CardPrices.entries?.(card).find(price => ['CAD', 'USD', 'EUR'].includes(price.currency));
+    if (reference) {
+      const text = CardPrices.formatReference?.(reference, I18N.current);
+      if (text) return { price: reference, kind: 'reference', text };
+    }
+    const current = data(card);
+    return { price: null, kind: 'empty', text: I18N.t(current?.complete === false || card._storePriceData === undefined && !current
+      ? 'loadingStorePrices' : 'priceUnavailable') };
+  }
+  function caption(card) {
+    const result = display(card), price = result.price;
+    return result.kind === 'reference' ? [price.market, price.variant].filter(Boolean).join(' · ')
+      : [result.kind === 'edition' ? I18N.t('editionPrice') : I18N.t('lowestStorePrice'), price?.storeName, price?.variant].filter(Boolean).join(' · ');
+  }
   function paintPrice(element, card) {
     if (!element) return;
-    const offer = best(card);
-    element.textContent = CardPrices.format(main(card), I18N.current)
-      || I18N.t(card._storePriceData === undefined && !data(card) ? 'loadingStorePrices' : 'priceUnavailable');
-    element.title = offer ? [offer.storeName, offer.variant].filter(Boolean).join(' · ') : '';
+    const result = display(card);
+    element.textContent = result.text;
+    element.title = result.price ? caption(card) : '';
+    if (element.dataset) element.dataset.priceKind = result.kind;
   }
   function paintStores(root, card) {
     if (!root?.querySelectorAll || typeof storeCardUrl !== 'function') return;
@@ -102,6 +129,7 @@ const StorePrices = (() => {
       if (!label) { label = document.createElement('small'); label.className = 'store-quote'; link.append(label); }
       const offer = offers[0], available = offer?.available ?? listing?.available;
       const text = [offer ? CardPrices.format({ ...offer, value: offer.price }, I18N.current) : '',
+        offer?.matchLevel === 'edition' ? I18N.t('editionPrice') : '',
         typeof available === 'boolean' ? I18N.t(available ? 'inStock' : 'outOfStock')
           : I18N.t(current?.complete === false || card._storePriceData === undefined && !current ? 'loadingStorePrices' : 'priceUnavailable')].filter(Boolean).join(' · ');
       if (label.textContent !== text) label.textContent = text;
@@ -139,5 +167,5 @@ const StorePrices = (() => {
     if (entries.some((card, index) => key(card) !== keys[index])) return enrich(cards);
     if (changed) refreshSort();
   }
-  return { get, data, best, main, paintPrice, paintStores, enrich };
+  return { get, data, best, main, display, caption, paintPrice, paintStores, enrich };
 })();

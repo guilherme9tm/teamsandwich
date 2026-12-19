@@ -141,7 +141,7 @@ function renderCardDetailView(card) {
   }
 
   const priceRecords = CardPrices.entries(card);
-  const mainPrice = StorePrices.main(card);
+  const displayedPrice = StorePrices.display(card);
 
   const statsHtml = (activeFace.power !== undefined && activeFace.toughness !== undefined)
     ? `<div class="detail-stat-pill">${I18N.t('powerToughness')} ${escapeHTML(activeFace.power)} / ${escapeHTML(activeFace.toughness)}</div>`
@@ -228,8 +228,8 @@ function renderCardDetailView(card) {
         ${card.serialization?.isSerialized ? `<div class="detail-serial-box"><strong>${I18N.t('serializedCard')}</strong><p>${card.serialization.number != null ? `${I18N.t('serialNumber')} ${escapeHTML(card.serialization.number)}${card.serialization.total != null ? ` / ${escapeHTML(card.serialization.total)}` : ''}` : I18N.t('serialNumberUnavailable')}</p></div>` : ''}
         <section class="primary-price-panel">
           <span>${I18N.t('selectedPrinting')} · ${escapeHTML(card.set)} #${escapeHTML(card.collector_number)} · ${escapeHTML(card.lang || 'en')}</span>
-          <strong>${CardPrices.format(mainPrice, I18N.current) || I18N.t('priceUnavailable')}</strong>
-          <small class="store-price-source">${I18N.t('lowestStorePrice')}${mainPrice ? ` · ${escapeHTML(mainPrice.storeName)} · ${escapeHTML(mainPrice.variant || '')}` : ''}</small>
+          <strong>${escapeHTML(displayedPrice.text)}</strong>
+          <small class="store-price-source">${escapeHTML(StorePrices.caption(card))}</small>
           <small>${I18N.t('retrievedAt')}: ${card.fetchedAt ? escapeHTML(new Date(card.fetchedAt).toLocaleString(I18N.current)) : '—'}</small>
           <small class="exchange-rate-note">${CardPrices.rateDate ? `${I18N.t('cadEstimate')} · <a href="https://www.bankofcanada.ca/rates/exchange/daily-exchange-rates/" target="_blank" rel="noopener noreferrer">Bank of Canada</a> · ${CardPrices.rateDate}` : I18N.t('exchangeRateUnavailable')}</small>
           <div class="variant-prices">${priceRecords.map(price => `<div><b>${CardPrices.format(price, I18N.current) || I18N.t('priceUnavailable')}</b> · ${escapeHTML(price.variant)} · ${escapeHTML(price.market)}${price.updatedAt ? `<small>${I18N.t('updatedAt')}: ${escapeHTML(new Date(price.updatedAt).toLocaleString(I18N.current))}</small>` : ''}</div>`).join('')}</div>
@@ -287,9 +287,8 @@ function renderCardDetailView(card) {
     card._storePriceData = data;
     StorePrices.paintPrice(container.querySelector('.primary-price-panel > strong'), card);
     StorePrices.paintStores(container, card);
-    const offer = StorePrices.best(card);
     const label = container.querySelector('.store-price-source');
-    if (label) label.textContent = [I18N.t('lowestStorePrice'), offer?.storeName, offer?.variant].filter(Boolean).join(' · ');
+    if (label) label.textContent = StorePrices.caption(card);
   };
   StorePrices.paintPrice(container.querySelector('.primary-price-panel > strong'), card);
   StorePrices.paintStores(container, card);

@@ -42,6 +42,16 @@ test('concurrent currency requests share a download and retain valid rates on a 
   assert.equal(prices.toCAD({ value: 10, currency: 'USD' }).value, 14);
 });
 
+test('reference fallback keeps the original currency if conversion fails and identifies foil prices', async () => {
+  const prices = service();
+  const reference = { currency: 'USD', value: 8, variant: 'foil' };
+  assert.match(prices.formatReference(reference), /General reference:.*USD.*8\.00.*foil/);
+  assert.equal(prices.format(reference), null);
+  await prices.loadRates(async () => Response.json({ observations: [observation] }));
+  assert.match(prices.formatReference(reference), /General reference:.*CAD.*11\.20.*foil/);
+  assert.equal(prices.formatReference({ currency: 'USD', value: null }), null);
+});
+
 test('a missing selected-printing regular price never borrows a foil price', () => {
   const prices = require('../js/prices.js');
   assert.equal(prices.main({ id: 'selected', prices: { usd_foil: '99' } }), null);

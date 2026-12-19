@@ -328,6 +328,7 @@ for (const [lang, label] of Object.entries({ en: 'Did you mean:', pt: 'Você qui
 for (const [lang, label] of Object.entries({ en: 'General reference: {price}', pt: 'Referência geral: {price}', es: 'Referencia general: {price}', fr: 'Référence générale : {price}', de: 'Allgemeiner Richtpreis: {price}' })) I18N.dict[lang].generalPriceReference = label;
 for (const [lang, label] of Object.entries({ en: 'View card at', pt: 'Ver carta em', es: 'Ver carta en', fr: 'Voir la carte chez', de: 'Karte ansehen bei' })) I18N.dict[lang].viewCardAtStore = label;
 for (const [lang, label] of Object.entries({ en: 'Lowest store price', pt: 'Menor preço nas lojas', es: 'Menor precio en tiendas', fr: 'Prix boutique le plus bas', de: 'Niedrigster Shoppreis' })) I18N.dict[lang].lowestStorePrice = label;
+for (const [lang, label] of Object.entries({ en: 'Edition price', pt: 'Preço da edição', es: 'Precio de la edición', fr: 'Prix de l’édition', de: 'Preis der Ausgabe' })) I18N.dict[lang].editionPrice = label;
 for (const [lang, labels] of Object.entries({
  en: ['Checking stores…', 'Product page not confirmed. The card remains available here; try another store.'],
  pt: ['Consultando lojas…', 'Página do produto não confirmada. A carta continua disponível aqui; tente outra loja.'],
