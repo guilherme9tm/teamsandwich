@@ -2,9 +2,14 @@
 const priceStores = ['facetoface', 'silvergoblin', '401games', 'cardbrawlers', 'locallegends',
   'houseofcards', 'deckoutgaming', 'mythicstore', 'altf4'];
 const shopify = new Set([...priceStores, 'wizardtower']);
-// Use the same market for catalog, product and currency lookups regardless
-// of the server's location. These are fixed preferences, never user cookies.
-const shopifyHeaders = Object.freeze({ Accept: 'application/json', Cookie: 'localization=CA; cart_currency=CAD' });
+// Make the market explicit in the requested URL, including on hosts outside
+// Canada. Each shop must still confirm CAD before any amount is displayed.
+function shopifyUrl(origin, path) {
+  const url = new URL(origin + path);
+  url.searchParams.set('country', 'CA');
+  url.searchParams.set('currency', 'CAD');
+  return url.href;
+}
 const validHandle = value => typeof value === 'string' && /^(?!search$|suggest$)[\w-]{1,240}$/i.test(value);
 
 // Limit discovery to two queries. The second uses a different retailer naming
@@ -44,4 +49,4 @@ function searchPath(query) {
   return '/search/suggest.json?' + params;
 }
 
-module.exports = { priceStores, shopify, shopifyHeaders, searchTerms, searchPath, validHandle };
+module.exports = { priceStores, shopify, shopifyUrl, searchTerms, searchPath, validHandle };

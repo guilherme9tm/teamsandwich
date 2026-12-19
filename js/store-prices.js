@@ -1,6 +1,6 @@
 const StorePrices = (() => {
   const cache = new Map(), pending = new Map(), queue = [];
-  const storageKey = 'storePrices.v4';
+  const storageKey = 'storePrices.v5';
   if (typeof AppStorage !== 'undefined') {
     const saved = AppStorage.session.readJSON(storageKey, []);
     if (Array.isArray(saved)) for (const entry of saved.slice(-300)) {

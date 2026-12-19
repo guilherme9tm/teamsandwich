@@ -31,7 +31,7 @@ test('prices and product links arrive before a slow store finishes and subscribe
   const waiting = new Promise(resolve => { reachedSlow = resolve; });
   const updates = [], lateUpdates = [];
   const prices = createStorePrices({ stores: [store, { ...store, id: 'silvergoblin', origin: 'https://slow.example' }], fetchImpl: async url => {
-    if (url.endsWith('/cart.js')) return Response.json({ currency: 'CAD' });
+    if (new URL(url).pathname === '/cart.js') return Response.json({ currency: 'CAD' });
     assert.equal(new URL(url).searchParams.get('resources[options][unavailable_products]'), 'show');
     if (url.startsWith('https://slow.example')) {
       reachedSlow(); await new Promise(resolve => { releaseSlow = resolve; });
@@ -57,7 +57,7 @@ test('sold-out products remain linked without a price or working currency endpoi
   let linkRequests = 0;
   const links = createStoreLinks({ fetchImpl: async () => { linkRequests++; throw new Error('Must use discovered page'); } });
   const prices = createStorePrices({ stores: [store], rememberProducts: links.remember, fetchImpl: async url => {
-    if (url.endsWith('/cart.js')) return new Response('', { status: 503 });
+    if (new URL(url).pathname === '/cart.js') return new Response('', { status: 503 });
     return Response.json({ resources: { results: { products: [{ ...product, available: false, price_min: null, price_max: null }] } } });
   } });
   const result = await prices(card);
@@ -130,7 +130,7 @@ test('HTTP stream delivers a confirmed quote while another shop is blocked', asy
   let releaseSlow;
   const hold = new Promise(resolve => { releaseSlow = resolve; });
   const server = createServer({ fetchImpl: async url => {
-    if (url.endsWith('/cart.js')) return Response.json({ currency: 'CAD' });
+    if (new URL(url).pathname === '/cart.js') return Response.json({ currency: 'CAD' });
     if (url.startsWith(store.origin)) await hold;
     return Response.json({ resources: { results: { products: [product] } } });
   } });
@@ -155,7 +155,7 @@ test('HTTP stream delivers a confirmed quote while another shop is blocked', asy
 
 test('MTG offers without a collector number are exposed as edition prices, never as exact printing quotes', async () => {
   const prices = createStorePrices({ stores: [store], fetchImpl: async url => {
-    if (url.endsWith('/cart.js')) return Response.json({ currency: 'CAD' });
+    if (new URL(url).pathname === '/cart.js') return Response.json({ currency: 'CAD' });
     return Response.json({ resources: { results: { products: [
       { ...product, title: 'Lightning Bolt (M10)', vendor: 'Magic 2010' },
       { ...product, title: 'Lightning Bolt (4ED)', vendor: 'Fourth Edition', handle: 'wrong-set' }

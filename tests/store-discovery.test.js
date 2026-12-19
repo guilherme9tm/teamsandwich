@@ -33,9 +33,9 @@ test('one detail request resolves all conditions and links to the variant actual
 
 test('a server outside Canada requests the same Canadian market for search, price, currency and links', async () => {
   const requests = [];
-  const options = { stores: [store('houseofcards')], fetchImpl: async (url, { headers }) => {
-    const path = new URL(url).pathname;
-    const ca = headers.Cookie === 'localization=CA; cart_currency=CAD';
+  const options = { stores: [store('houseofcards')], fetchImpl: async url => {
+    const { pathname: path, searchParams } = new URL(url);
+    const ca = searchParams.get('country') === 'CA' && searchParams.get('currency') === 'CAD';
     requests.push([path, ca]);
     if (path === '/cart.js') return Response.json({ currency: ca ? 'CAD' : 'USD' });
     if (path === '/search/suggest.json') return results(ca ? [product] : []);
@@ -51,19 +51,20 @@ test('a server outside Canada requests the same Canadian market for search, pric
 
 test('a store that still returns USD supplies a direct listing but no CAD price', async () => {
   const prices = createStorePrices({ stores: [store('deckoutgaming')], fetchImpl: async url =>
-    url.endsWith('/cart.js') ? Response.json({ currency: 'USD' }) : results([{ ...product, price_max: product.price_min }]) });
+    new URL(url).pathname === '/cart.js' ? Response.json({ currency: 'USD' }) : results([{ ...product, price_max: product.price_min }]) });
   const data = await prices(pikachu);
   assert.equal(data.listings[0].available, true);
   assert.deepEqual(data.offers, []);
   assert.deepEqual(data.ranges, []);
   assert.deepEqual(data.unavailable, ['deckoutgaming']);
+  assert.equal(data.unavailableReasons.deckoutgaming, 'currencyMismatch');
 });
 
 test('price and link resolution retry a shorter Magic query while enforcing the requested printing', async () => {
   const card = { game: 'mtg', name: 'The One Ring', set: 'The Lord of the Rings: Tales of Middle-earth', setCode: 'ltr', number: '246' };
   const queries = [];
   const options = { stores: [store('facetoface')], fetchImpl: async url => {
-    if (url.endsWith('/cart.js')) return Response.json({ currency: 'CAD' });
+    if (new URL(url).pathname === '/cart.js') return Response.json({ currency: 'CAD' });
     const query = new URL(url).searchParams.get('q');
     queries.push(query);
     const correct = query === 'The One Ring 246';
@@ -79,7 +80,7 @@ test('price and link resolution retry a shorter Magic query while enforcing the 
 
 test('a different product ID, handle or printing cannot supply a variant quote', async () => {
   const prices = createStorePrices({ stores: [store('houseofcards'), store('deckoutgaming'), store('mythicstore')], fetchImpl: async url => {
-    if (url.endsWith('/cart.js')) return Response.json({ currency: 'CAD' });
+    if (new URL(url).pathname === '/cart.js') return Response.json({ currency: 'CAD' });
     if (url.includes('/search/')) return results([product]);
     const mismatch = url.startsWith(store('houseofcards').origin) ? { id: 124 }
       : url.startsWith(store('deckoutgaming').origin) ? { handle: 'pikachu-026' } : { title: 'Pikachu (026/165)' };
@@ -94,7 +95,7 @@ test('a different product ID, handle or printing cannot supply a variant quote',
 test('sold-out ranges, absent products and failed inventory checks remain distinct', async () => {
   const calls = [];
   const prices = createStorePrices({ stores: [store('houseofcards'), store('deckoutgaming'), store('401games')], fetchImpl: async url => {
-    if (url.endsWith('/cart.js')) return Response.json({ currency: 'CAD' });
+    if (new URL(url).pathname === '/cart.js') return Response.json({ currency: 'CAD' });
     if (url.includes('/search/')) {
       if (url.startsWith(store('deckoutgaming').origin)) return results([]);
       return results([{ ...product, available: url.startsWith(store('401games').origin) }]);
@@ -103,7 +104,7 @@ test('sold-out ranges, absent products and failed inventory checks remain distin
     return new Response('', { status: 429, headers: { 'Retry-After': '10' } });
   } });
   const data = await prices(pikachu);
-  assert.deepEqual(calls, [store('401games').origin + '/products/pikachu-025.js']);
+  assert.deepEqual(calls, [store('401games').origin + '/products/pikachu-025.js?country=CA&currency=CAD']);
   assert.deepEqual(data.checkedStores.sort(), ['deckoutgaming', 'houseofcards']);
   assert.deepEqual(data.unavailable, ['401games']);
   assert.equal(data.ranges.find(row => row.storeId === 'houseofcards').available, false);

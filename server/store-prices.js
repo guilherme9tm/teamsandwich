@@ -1,6 +1,6 @@
 const directory = require('../data/stores.json');
 const { matches, matchesLink } = require('./store-links');
-const { priceStores, shopifyHeaders, searchTerms, searchPath, validHandle } = require('./store-search');
+const { priceStores, shopifyUrl, searchTerms, searchPath, validHandle } = require('./store-search');
 const conditions = {
   '401games': ['NM', 'SP', 'LP', 'MP', 'HP', 'DMG'],
   facetoface: ['NM', 'PL', 'HP', 'DMG'],
@@ -50,7 +50,8 @@ function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now
       const timeout = AbortSignal.timeout(8000);
       let response;
       try {
-        response = await fetchImpl(origin + path, { headers: shopifyHeaders, redirect: 'error', signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
+        response = await fetchImpl(shopifyUrl(origin, path), { headers: { Accept: 'application/json' },
+          redirect: 'error', signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
       } catch (error) {
         if (!signal?.aborted && path !== '/cart.js') cooldown.set(origin, now() + 15000);
         throw error;
@@ -112,7 +113,8 @@ function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now
     });
     publish({ listings: candidates.map(listing) });
     const cart = await currency;
-    if (!cart || cart.unavailable || cart.currency !== 'CAD') throw new Error('currencyUnavailable');
+    if (!cart?.currency) throw new Error('currencyUnavailable');
+    if (cart.currency !== 'CAD') throw new Error('currencyMismatch');
 
     const offers = new Map(), ranges = [];
     function add(item, variant, cents) {
@@ -195,12 +197,13 @@ function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now
     const task = (async () => {
       const signal = AbortSignal.timeout(25000);
       const offers = new Map(), listings = new Map(), ranges = new Map();
-      const unavailable = [], checkedStores = [];
+      const unavailable = [], checkedStores = [], unavailableReasons = {};
       const snapshot = complete => ({
         offers: [...offers.values()].sort((a, b) => Number(b.available) - Number(a.available)
           || Number(a.matchLevel === 'edition') - Number(b.matchLevel === 'edition') || a.price - b.price),
         listings: [...listings.values()], ranges: [...ranges.values()], unavailable: [...unavailable],
-        checkedStores: [...checkedStores], partial: true, complete, checkedAt: new Date(now()).toISOString()
+        checkedStores: [...checkedStores], unavailableReasons: { ...unavailableReasons },
+        partial: true, complete, checkedAt: new Date(now()).toISOString()
       });
       const publish = change => {
         for (const offer of change.offers || []) offers.set(offer.url, offer);
@@ -217,7 +220,11 @@ function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now
         try {
           await fromStore(store, card, signal, publish);
           checkedStores.push(store.id);
-        } catch { unavailable.push(store.id); }
+        } catch (error) {
+          unavailable.push(store.id);
+          unavailableReasons[store.id] = ['currencyMismatch', 'currencyUnavailable', 'rateLimited', 'invalidResponse'].includes(error.message)
+            ? error.message : 'sourceUnavailable';
+        }
       }));
       const value = snapshot(true);
       if (cache.size >= 300) cache.delete(cache.keys().next().value);

@@ -34,7 +34,7 @@ test('Pokemon proxy retries one transient failure and respects retailer-independ
 test('same-origin Pokemon route returns card data and dotted set codes can retrieve actual store quotes', async () => {
   const server = createServer({ fetchImpl: async url => {
     if (url.startsWith('https://api.tcgdex.net/')) return Response.json({ id: 'sv04.5-018', name: 'Pikachu' });
-    if (url.endsWith('/cart.js')) return Response.json({ currency: 'CAD' });
+    if (new URL(url).pathname === '/cart.js') return Response.json({ currency: 'CAD' });
     return Response.json({ resources: { results: { products: [{ title: 'Pikachu - 018/091 [sv04.5-018] [Paldean Fates]',
       handle: 'pikachu', type: 'Pokemon Single', available: true, price_min: '0.50', price_max: '0.50', variants: [] }] } } });
   } });

@@ -8,7 +8,7 @@ test('price discovery scopes repeated collector numbers to the card and set, inc
   const item = { title: 'Lightning Bolt [146] [Magic 2010]', handle: 'bolt', type: 'MTG Single',
     available: true, price_min: '1.25', price_max: '2.50', variants: [] };
   const prices = createStorePrices({ stores: [{ ...stores[0], id: '401games' }], fetchImpl: async url => {
-    if (url.endsWith('/cart.js')) return Response.json({ currency: 'CAD' });
+    if (new URL(url).pathname === '/cart.js') return Response.json({ currency: 'CAD' });
     const params = new URL(url).searchParams, query = params.get('q');
     queries.push(query);
     assert.equal(params.get('resources[options][fields]'), 'title,tag,variants.title');
@@ -31,7 +31,7 @@ test('public API offers require CAD, exact printing, integer cents and explicit 
   let calls = 0;
   const prices = createStorePrices({ stores, fetchImpl: async url => {
     calls++;
-    if (url.endsWith('/cart.js')) return new Response(JSON.stringify({ currency: 'CAD' }), { headers: { 'Content-Type': 'text/javascript; charset=utf-8' } });
+    if (new URL(url).pathname === '/cart.js') return new Response(JSON.stringify({ currency: 'CAD' }), { headers: { 'Content-Type': 'text/javascript; charset=utf-8' } });
     if (url.includes('/search/')) return Response.json({ resources: { results: { products: [{ title: 'Lightning Bolt [Magic 2010] 146', handle: 'bolt' }] } } });
     return Response.json({ title: 'Lightning Bolt [Magic 2010] 146', type: 'MTG Single', variants: [
       { id: 1, title: 'Near Mint / Normal', price: 125, available: true },
@@ -54,7 +54,7 @@ test('unknown currency, unverified printing and upstream failure never invent qu
 
 test('a different collector number and a retailer 429 never become a selected-printing offer', async () => {
   const prices = createStorePrices({ stores, fetchImpl: async url => {
-    if (url.endsWith('/cart.js')) return Response.json({ currency: 'CAD' });
+    if (new URL(url).pathname === '/cart.js') return Response.json({ currency: 'CAD' });
     if (url.includes('/search/')) return Response.json({ resources: { results: { products: [{ handle: 'wrong', title: 'Lightning Bolt Magic 2010 999' }] } } });
     return Response.json({ title: 'Lightning Bolt Magic 2010 999', type: 'MTG Single', variants: [{ id: 1, price: 1, available: true }] });
   } });
@@ -158,7 +158,7 @@ test('the server overlaps slow store responses within a three-request limit and 
   let carts = 0, active = 0, maximum = 0;
   const release = [];
   const prices = createStorePrices({ stores, fetchImpl: async url => {
-    if (url.endsWith('/cart.js')) { carts++; return Response.json({ currency: 'CAD' }); }
+    if (new URL(url).pathname === '/cart.js') { carts++; return Response.json({ currency: 'CAD' }); }
     active++; maximum = Math.max(maximum, active);
     await new Promise(resolve => release.push(resolve)); active--;
     return Response.json({ resources: { results: { products: [] } } });
@@ -183,7 +183,7 @@ test('Shopify predictive variants supply real decimal CAD quotes without request
   const item = { title: 'Lightning Bolt [Magic 2010] 146', type: 'MTG Single', handle: 'bolt', available: true, price_min: '1.25', price_max: '2.50', variants: [] };
   const prices = createStorePrices({ stores: [{ ...stores[0], id: '401games' }], fetchImpl: async url => {
     calls.push(url);
-    if (url.endsWith('/cart.js')) return Response.json({ currency: 'CAD' });
+    if (new URL(url).pathname === '/cart.js') return Response.json({ currency: 'CAD' });
     assert.ok(!url.includes('/products/'), 'No product detail request');
     const q = new URL(url).searchParams.get('q');
     const variants = q.endsWith(' NM') ? [{ id: 1, title: 'NM', price: '2.50', available: true }]
@@ -200,7 +200,7 @@ test('Shopify predictive variants supply real decimal CAD quotes without request
 test('a later predictive rate limit does not discard a price already confirmed in stock', async () => {
   const item = { title: 'Lightning Bolt [Magic 2010] 146', type: 'MTG Single', handle: 'bolt', available: true, price_min: '1.25', price_max: '2.50', variants: [] };
   const prices = createStorePrices({ stores: [{ ...stores[0], id: '401games' }], fetchImpl: async url => {
-    if (url.endsWith('/cart.js')) return Response.json({ currency: 'CAD' });
+    if (new URL(url).pathname === '/cart.js') return Response.json({ currency: 'CAD' });
     const q = new URL(url).searchParams.get('q');
     if (q.endsWith(' LP')) return Response.json({}, { status: 429, headers: { 'Retry-After': '60' } });
     return Response.json({ resources: { results: { products: [{ ...item, variants: q.endsWith(' NM') ? [{ id: 1, title: 'NM', price: '2.50', available: true }] : [] }] } } });
@@ -212,7 +212,7 @@ test('uniform-price predictive products need no condition probe and still requir
   let calls = 0;
   const prices = createStorePrices({ stores: [{ ...stores[0], id: '401games' }], fetchImpl: async url => {
     calls++;
-    if (url.endsWith('/cart.js')) return Response.json({ currency: 'CAD' });
+    if (new URL(url).pathname === '/cart.js') return Response.json({ currency: 'CAD' });
     return Response.json({ resources: { results: { products: [{ title: 'Lightning Bolt [Magic 2010] 146', type: 'MTG Single', handle: 'bolt', available: true, price_min: '0.99', price_max: '0.99', variants: [] }] } } });
   } });
   const result = await prices(card);
@@ -223,7 +223,7 @@ test('uniform-price predictive products need no condition probe and still requir
 test('Silver Goblin condition searches use full names to retrieve Pokemon variants', async () => {
   const queries = [];
   const prices = createStorePrices({ stores: [{ ...stores[0], id: 'silvergoblin', games: ['pokemon'] }], fetchImpl: async url => {
-    if (url.endsWith('/cart.js')) return Response.json({ currency: 'CAD' });
+    if (new URL(url).pathname === '/cart.js') return Response.json({ currency: 'CAD' });
     const q = new URL(url).searchParams.get('q'); queries.push(q);
     return Response.json({ resources: { results: { products: [{ title: 'Tangela (1) - Twilight Masquerade',
       handle: 'tangela', type: 'Pokemon Single', available: true, price_min: '0.27', price_max: '0.50',
@@ -238,7 +238,7 @@ test('Silver Goblin condition searches use full names to retrieve Pokemon varian
 test('Face to Face Pokemon searches use the printed provider code to retain condition-specific results', async () => {
   const queries = [];
   const prices = createStorePrices({ stores: [{ ...stores[0], id: 'facetoface', games: ['pokemon'] }], fetchImpl: async url => {
-    if (url.endsWith('/cart.js')) return Response.json({ currency: 'CAD' });
+    if (new URL(url).pathname === '/cart.js') return Response.json({ currency: 'CAD' });
     const q = new URL(url).searchParams.get('q'); queries.push(q);
     return Response.json({ resources: { results: { products: [{ title: 'Tangela - 001/167 - Common [sv06-001] [Non-Holo]',
       handle: 'tangela', type: 'Singles', available: true, price_min: '0.23', price_max: '0.29',
