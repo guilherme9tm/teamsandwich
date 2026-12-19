@@ -1701,6 +1701,17 @@ img {
   filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.7)) drop-shadow(0 0 2px rgba(0, 0, 0, 0.5));
 }
 
+.store-quote {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.links-column a:has(.store-quote) { flex-wrap: wrap; }
+.links-column .store-quote { width: 100%; text-align: center; overflow-wrap: anywhere; }
+.detail-store-item .store-quote { text-align: right; }
+
 .collections-modal-overlay {
   position: fixed;
   inset: 0;

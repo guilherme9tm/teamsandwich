@@ -9,9 +9,9 @@ const { createStoreLinks } = require('./server/store-links.js');
 const { createPokemonData } = require('./server/pokemon-data.js');
 
 function createServer({ apiKey = process.env.TOPDECK_API_KEY, fetchImpl = fetch, root = __dirname, auth = {} } = {}) {
-  const storePrices = createStorePrices({ fetchImpl });
-  const yugiohImages = createYugiohImages({ root, fetchImpl });
   const storeLinks = createStoreLinks({ fetchImpl });
+  const storePrices = createStorePrices({ fetchImpl, rememberProducts: storeLinks.remember });
+  const yugiohImages = createYugiohImages({ root, fetchImpl });
   const pokemonData = createPokemonData({ fetchImpl });
   const handleAuth = createAuth({ fetchImpl, ...auth });
   const cache = new Map();
@@ -63,17 +63,11 @@ function createServer({ apiKey = process.env.TOPDECK_API_KEY, fetchImpl = fetch,
         if (!['mtg', 'pokemon', 'yugioh', 'onepiece'].includes(card.game) || !card.name || card.name.length > 200 || card.set.length > 160 || card.number.length > 40 || card.rarity.length > 100) return json(response, 400, { error: 'invalidQuery' });
         const result = await storeLinks(url.searchParams.get('store'), card);
         if (!result.direct) {
-          const messages = {
-            pt: ['Carta indisponível nesta loja', 'Não foi possível confirmar a página desta edição na loja. Volte à carta e tente outra loja.'],
-            en: ['Card unavailable at this store', 'We could not confirm a product page for this printing. Return to the card and try another store.'],
-            fr: ['Carte indisponible dans cette boutique', 'La page de cette édition n’a pas pu être confirmée. Revenez à la carte et essayez une autre boutique.'],
-            es: ['Carta no disponible en esta tienda', 'No se pudo confirmar la página de esta edición. Vuelve a la carta y prueba otra tienda.'],
-            de: ['Karte in diesem Shop nicht verfügbar', 'Die Produktseite dieser Ausgabe konnte nicht bestätigt werden. Bitte versuche einen anderen Shop.']
-          };
-          const lang = Object.hasOwn(messages, url.searchParams.get('lang')) ? url.searchParams.get('lang') : 'en';
-          const [title, message] = messages[lang];
-          response.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
-          return response.end(`<!doctype html><html lang="${lang}"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><body><main><h1>${title}</h1><p>${message}</p></main></body></html>`);
+          const params = new URLSearchParams({ game: card.game, name: card.name, storeUnavailable: url.searchParams.get('store') });
+          const printingId = url.searchParams.get('printingId');
+          if (printingId && printingId.length <= 200) params.set('id', printingId);
+          response.writeHead(302, { Location: `/card-detail.html?${params}`, 'Cache-Control': 'no-store' });
+          return response.end();
         }
         response.writeHead(302, { Location: result.url, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
         return response.end();
@@ -89,6 +83,15 @@ function createServer({ apiKey = process.env.TOPDECK_API_KEY, fetchImpl = fetch,
         const card = Object.fromEntries(['game', 'name', 'set', 'setCode', 'number', 'rarity'].map(key => [key, (url.searchParams.get(key) || '').trim()]));
         if (card.setCode && !/^[A-Za-z0-9][A-Za-z0-9.-]{0,39}$/.test(card.setCode)) return json(response, 400, { error: 'invalidQuery' });
         if (!['mtg', 'pokemon', 'yugioh', 'onepiece'].includes(card.game) || !card.name || card.name.length > 200 || card.set.length > 160 || card.number.length > 40 || card.rarity.length > 100) return json(response, 400, { error: 'invalidQuery' });
+        if (url.searchParams.get('stream') === '1' && request.method === 'GET') {
+          response.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store',
+            'X-Content-Type-Options': 'nosniff', 'X-Accel-Buffering': 'no' });
+          response.flushHeaders();
+          const publish = value => { if (!response.destroyed) response.write(JSON.stringify(value) + '\n'); };
+          try { publish(await storePrices(card, publish)); }
+          catch { publish({ error: 'sourceUnavailable', complete: true }); }
+          return response.end();
+        }
         return json(response, 200, await storePrices(card));
       }
       if (url.pathname === '/api/topdeck/tournaments') {

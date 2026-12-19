@@ -278,18 +278,22 @@ function renderCardDetailView(card) {
   document.getElementById('detailWishlistAction').append(createWishlistButton(card));
   const cardImage = container.querySelector('.detail-card-img');
   if (cardImage) handleCardImageError(cardImage, card);
-  void StorePrices.get(card).then(data => {
-    card._storePriceData = data;
+  if (new URLSearchParams(window.location.search).has('storeUnavailable')) {
+    const notice = document.createElement('p'); notice.className = 'sample-note'; notice.setAttribute('role', 'status');
+    notice.textContent = I18N.t('storeProductUnconfirmed'); container.prepend(notice);
+  }
+  const paint = data => {
     if (currentCardData?.id !== card.id || !container.isConnected) return;
+    card._storePriceData = data;
     StorePrices.paintPrice(container.querySelector('.primary-price-panel > strong'), card);
-    container.querySelectorAll('[data-store-id]').forEach(link => {
-      const site = storesForGame(card.game).find(site => site.id === link.dataset.storeId);
-      if (site) link.href = storeCardUrl(site, card);
-    });
+    StorePrices.paintStores(container, card);
     const offer = StorePrices.best(card);
     const label = container.querySelector('.store-price-source');
     if (label) label.textContent = [I18N.t('lowestStorePrice'), offer?.storeName, offer?.variant].filter(Boolean).join(' · ');
-  });
+  };
+  StorePrices.paintPrice(container.querySelector('.primary-price-panel > strong'), card);
+  StorePrices.paintStores(container, card);
+  void StorePrices.get(card, () => container.isConnected, paint).then(paint);
 }
 
 window.addEventListener('languageChanged', () => {

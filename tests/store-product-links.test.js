@@ -93,15 +93,17 @@ test('missing handles and search URLs cannot be mistaken for a direct product', 
   }
 });
 
-test('unconfirmed store products show an unavailable message instead of redirecting to search', async () => {
+test('unconfirmed store products keep the card accessible locally instead of showing an error or store search', async () => {
   const server = createServer({ fetchImpl: async () => Response.json({ resources: { results: { products: [] } } }) });
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
   try {
     const base = `http://127.0.0.1:${server.address().port}`;
     const response = await fetch(`${base}/api/store-link?${new URLSearchParams({ store: '401games', ...card, lang: 'pt' })}`, { redirect: 'manual' });
-    assert.equal(response.status, 404);
-    assert.equal(response.headers.get('location'), null);
-    assert.match(await response.text(), /Carta indisponível nesta loja/);
+    assert.equal(response.status, 302);
+    const target = new URL(response.headers.get('location'), base);
+    assert.equal(target.pathname, '/card-detail.html');
+    assert.equal(target.searchParams.get('name'), card.name);
+    assert.equal(target.searchParams.get('storeUnavailable'), '401games');
     assert.equal((await fetch(`${base}/api/store-link?${new URLSearchParams({ store: '401games', ...card, setCode: '<bad>' })}`)).status, 400);
   } finally { await new Promise(resolve => server.close(resolve)); }
 });

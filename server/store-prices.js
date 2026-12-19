@@ -1,5 +1,5 @@
 const directory = require('../data/stores.json');
-const { matches } = require('./store-links');
+const { matches, matchesLink } = require('./store-links');
 const conditions = {
   '401games': ['NM', 'LP', 'MP', 'HP', 'DMG'],
   facetoface: ['NM', 'PL', 'HP', 'DMG'],
@@ -20,8 +20,9 @@ const sources = ['facetoface', 'silvergoblin', '401games', 'cardbrawlers', 'loca
   const store = directory.find(store => store.id === id);
   return { ...store, origin: new URL(store.searchUrlTemplate.mtg).origin };
 });
-function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now } = {}) {
+function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now, rememberProducts = () => {} } = {}) {
   const cache = new Map(), pending = new Map(), cooldown = new Map(), pools = new Map(), currencies = new Map(), responses = new Map(), downloads = new Map();
+  const listeners = new Map(), latest = new Map();
   async function json(origin, path, signal) {
     const key = origin + path;
     if (responses.get(key)?.expires > now()) return responses.get(key).data;
@@ -38,16 +39,23 @@ function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now
       if (signal?.aborted) throw new Error('requestTimeout');
       if ((cooldown.get(origin) || 0) > now()) throw new Error('rateLimited');
       const timeout = AbortSignal.timeout(8000);
-      const response = await fetchImpl(origin + path, { headers: { Accept: 'application/json' }, redirect: 'error', signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
+      let response;
+      try {
+        response = await fetchImpl(origin + path, { headers: { Accept: 'application/json' }, redirect: 'error', signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
+      } catch (error) {
+        if (!signal?.aborted && path !== '/cart.js') cooldown.set(origin, now() + 15000);
+        throw error;
+      }
       if (response.status === 429) {
         const header = response.headers.get('retry-after');
         cooldown.set(origin, now() + Math.max(1000, Number(header) * 1000 || Date.parse(header) - now() || 60000));
       }
+      else if (path !== '/cart.js' && (response.status === 403 || response.status >= 500)) cooldown.set(origin, now() + 15000);
       // Shopify .js Ajax responses are JSON served as text/javascript on some
       // shops. Parse as JSON only; never execute script or consume HTML.
       if (!response.ok || !/^(?:application\/json|(?:text|application)\/javascript)/i.test(response.headers.get('content-type') || '')) throw new Error('sourceUnavailable');
       const data = await response.json();
-      if (responses.size >= 100) responses.delete(responses.keys().next().value);
+      if (responses.size >= 2000) responses.delete(responses.keys().next().value);
       responses.set(key, { data, expires: now() + 600000 });
       return data;
     });
@@ -56,28 +64,43 @@ function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now
     downloads.set(key, download);
     return download;
   }
-  async function fromStore(store, card, signal) {
+  async function fromStore(store, card, signal, publish) {
     if (card.number && /^\d+[a-z]?$/i.test(card.number) && !card.set) return [];
     const { origin } = store;
-    let cart = currencies.get(origin);
-    if (!cart || cart.expires < now()) {
-      cart = { ...(await json(origin, '/cart.js', signal)), expires: now() + 3600000 };
-      currencies.set(origin, cart);
-    }
-    if (cart.currency !== 'CAD') return [];
+    const currency = (async () => {
+      let cart = currencies.get(origin);
+      if (!cart || cart.expires < now()) {
+        cart = { ...(await json(origin, '/cart.js', signal)), expires: now() + 3600000 };
+        currencies.set(origin, cart);
+      }
+      return cart;
+    })().catch(() => {
+      currencies.set(origin, { unavailable: true, expires: now() + 15000 });
+      return null;
+    });
     async function searchProducts(condition = '') {
       // Collector numbers repeat across games and sets. Searching only for the
       // number fills Shopify's ten-result window with unrelated products.
       const identity = card.game === 'pokemon' && store.id === 'facetoface' && card.setCode && card.number
         ? [card.name, `${card.setCode}-${card.number}`] : [card.name, card.set, card.number];
       const params = new URLSearchParams({ q: [...identity, condition].filter(Boolean).join(' '),
-        'resources[type]': 'product', 'resources[limit]': '10', 'resources[options][fields]': 'title,tag,variants.title' });
+        'resources[type]': 'product', 'resources[limit]': '10', 'resources[options][fields]': 'title,tag,variants.title',
+        'resources[options][unavailable_products]': 'show' });
       const search = await json(origin, `/search/suggest.json?${params}`, signal);
       const candidates = search.resources?.results?.products;
       if (!Array.isArray(candidates)) throw new Error('invalidResponse');
-      return candidates.filter(item => matches(item, card) && /^[\w-]{1,240}$/.test(item.handle));
+      const products = candidates.filter(item => matchesLink(item, card) && /^[\w-]{1,240}$/.test(item.handle));
+      rememberProducts(store.id, card, products);
+      publish([], products.map(item => ({ storeId: store.id, storeName: store.name,
+        url: `${origin}/products/${item.handle}`, available: typeof item.available === 'boolean' ? item.available : null })));
+      return products.filter(item => matches(item, card));
     }
+    // Product discovery is independent of currency and stock. A currency failure
+    // must not hide an otherwise valid (possibly sold-out) product page.
     const candidates = await searchProducts();
+    const cart = await currency;
+    if (!cart || cart.unavailable) throw new Error('currencyUnavailable');
+    if (cart.currency !== 'CAD') return [];
     const offers = [];
     function add(item, variant, cents) {
       if (cents == null || typeof variant.available !== 'boolean') return;
@@ -87,6 +110,7 @@ function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now
       offers.push({ storeId: store.id, storeName: store.name, game: card.game, name: card.name, set: card.set, number: card.number,
         currency: 'CAD', price: cents / 100, available: variant.available, variant: variant.title || null,
         url, checkedAt: new Date(now()).toISOString() });
+      publish(offers, []);
     }
     if (conditions[store.id]) {
       // Predictive variants contain decimal prices and explicit variant stock.
@@ -119,23 +143,40 @@ function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now
     }
     return offers;
   }
-  return async function prices(card) {
+  return async function prices(card, onUpdate) {
     const key = JSON.stringify(card);
-    if (cache.get(key)?.expires > now()) return cache.get(key).value;
-    if (pending.has(key)) return pending.get(key);
-    if (pending.size >= 30) throw Object.assign(new Error('sourceBusy'), { status: 503 });
+    if (cache.get(key)?.expires > now()) {
+      onUpdate?.(cache.get(key).value);
+      return cache.get(key).value;
+    }
+    if (!pending.has(key) && pending.size >= 30) throw Object.assign(new Error('sourceBusy'), { status: 503 });
+    if (onUpdate) {
+      if (!listeners.has(key)) listeners.set(key, new Set());
+      listeners.get(key).add(onUpdate);
+      if (latest.has(key)) onUpdate(latest.get(key));
+    }
+    if (pending.has(key)) return pending.get(key).finally(() => listeners.get(key)?.delete(onUpdate));
     const task = (async () => {
       const signal = AbortSignal.timeout(25000);
-      const offers = [], unavailable = [];
+      const offers = [], listings = [], unavailable = [];
+      const snapshot = complete => ({ offers: [...offers].sort((a, b) => Number(b.available) - Number(a.available) || a.price - b.price),
+        listings: [...listings], unavailable: [...unavailable], partial: true, complete, checkedAt: new Date(now()).toISOString() });
+      const notify = () => {
+        const value = snapshot(false); latest.set(key, value);
+        for (const listener of listeners.get(key) || []) { try { listener(value); } catch { /* Disconnected subscriber. */ } }
+      };
       await Promise.all(stores.filter(store => store.active && store.games.includes(card.game)).map(async store => {
-        try { offers.push(...await fromStore(store, card, signal)); } catch { unavailable.push(store.id); }
+        try { await fromStore(store, card, signal, (quotes, products) => {
+          for (const offer of quotes) if (!offers.some(existing => existing.url === offer.url)) offers.push(offer);
+          for (const listing of products) if (!listings.some(existing => existing.url === listing.url)) listings.push(listing);
+          notify();
+        }); } catch { unavailable.push(store.id); notify(); }
       }));
-      offers.sort((a, b) => Number(b.available) - Number(a.available) || a.price - b.price);
-      const value = { offers, unavailable, partial: true, checkedAt: new Date(now()).toISOString() };
+      const value = snapshot(true);
       if (cache.size >= 300) cache.delete(cache.keys().next().value);
       cache.set(key, { value, expires: now() + (offers.length ? 600000 : 60000) });
       return value;
-    })().finally(() => pending.delete(key));
+    })().finally(() => { pending.delete(key); listeners.delete(key); latest.delete(key); });
     pending.set(key, task); return task;
   };
 }

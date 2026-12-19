@@ -146,14 +146,15 @@ function storeCardUrl(site, card) {
   if (site.category === 'reference') return storeSearchUrl(site, card);
   const game = card.game || CardData.game;
   const origin = new URL(site.link('', game)).origin;
-  const offer = (card._storePriceData?.offers || []).find(offer => {
+  const prices = StorePrices.data(card);
+  const offer = [...(prices?.offers || []), ...(prices?.listings || [])].find(offer => {
     try { return offer.storeId === site.id && new URL(offer.url).origin === origin
       && /^\/products\/[^/]+$/.test(new URL(offer.url).pathname); } catch { return false; }
   });
   if (offer) return offer.url;
   const params = new URLSearchParams({ store: site.id, game: card.game || CardData.game, name: card.name,
     set: card.collection?.name || card.set_name || '', setCode: game === 'pokemon' ? card.collection?.id || '' : '',
-    number: card.number ?? card.collector_number ?? '', rarity: card.rarity || '', lang: I18N.current });
+    number: card.number ?? card.collector_number ?? '', rarity: card.rarity || '', lang: I18N.current, printingId: card.id || '' });
   return `/api/store-link?${params}`;
 }
 

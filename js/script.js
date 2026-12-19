@@ -317,10 +317,13 @@ async function loadHeroCards() {
       item.append(frame, name, price); grid.append(item);
     });
     updateHeroPrices();
-    const prices = await Promise.all(cards.map(card => StorePrices.get(card)));
-    if (generation !== heroGeneration) return;
-    cards.forEach((card, index) => { card._storePriceData = prices[index]; });
-    updateHeroPrices();
+    await Promise.all(cards.map(async card => {
+      const paint = data => {
+        if (generation !== heroGeneration) return;
+        card._storePriceData = data; updateHeroPrices();
+      };
+      paint(await StorePrices.get(card, () => generation === heroGeneration, paint));
+    }));
   } catch (error) {
     if (generation !== heroGeneration) return;
     I18N.bind(status, error.code || 'sourceUnavailable'); grid.replaceChildren(status);

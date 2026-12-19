@@ -1,0 +1,123 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const fs = require('node:fs');
+const { once } = require('node:events');
+const { createStorePrices } = require('../server/store-prices');
+const { createStoreLinks } = require('../server/store-links');
+const { createServer } = require('../server');
+const source = fs.readFileSync('js/store-prices.js', 'utf8');
+const card = { game: 'mtg', name: 'Lightning Bolt', set: 'Magic 2010', number: '146' };
+const product = { title: 'Lightning Bolt [146] [Magic 2010]', handle: 'bolt', type: 'MTG Single',
+  available: true, price_min: '1.25', price_max: '1.25', variants: [] };
+const store = { id: '401games', name: '401 Games', origin: 'https://store.401games.ca', active: true, games: ['mtg'] };
+
+function frontend(extra = {}) {
+  const context = vm.createContext({ AbortSignal, Date, URLSearchParams, TextDecoder, ...extra });
+  vm.runInContext(source + '\nglobalThis.prices = StorePrices;', context);
+  return context.prices;
+}
+
+test('prices and product links arrive before a slow store finishes and subscribers share work', async () => {
+  let releaseSlow, reachedSlow;
+  const waiting = new Promise(resolve => { reachedSlow = resolve; });
+  const updates = [], lateUpdates = [];
+  const prices = createStorePrices({ stores: [store, { ...store, id: 'silvergoblin', origin: 'https://slow.example' }], fetchImpl: async url => {
+    if (url.endsWith('/cart.js')) return Response.json({ currency: 'CAD' });
+    assert.equal(new URL(url).searchParams.get('resources[options][unavailable_products]'), 'show');
+    if (url.startsWith('https://slow.example')) {
+      reachedSlow(); await new Promise(resolve => { releaseSlow = resolve; });
+    }
+    return Response.json({ resources: { results: { products: [product] } } });
+  } });
+  const result = prices(card, value => updates.push(value));
+  await waiting;
+  // The fast shop finishes independently of the deliberately blocked one.
+  while (!updates.some(value => value.offers.length)) await new Promise(resolve => setImmediate(resolve));
+  assert.equal(updates.at(-1).complete, false);
+  assert.equal(updates.at(-1).listings[0].url, `${store.origin}/products/bolt`);
+  const joined = prices(card, value => lateUpdates.push(value));
+  assert.equal(lateUpdates[0].offers[0].price, 1.25);
+  releaseSlow();
+  const [first, second] = await Promise.all([result, joined]);
+  assert.deepEqual(first, second);
+  assert.equal(first.complete, true);
+  assert.equal(first.offers.length, 2);
+});
+
+test('sold-out products remain linked without a price or working currency endpoint; discovery is reused', async () => {
+  let linkRequests = 0;
+  const links = createStoreLinks({ fetchImpl: async () => { linkRequests++; throw new Error('Must use discovered page'); } });
+  const prices = createStorePrices({ stores: [store], rememberProducts: links.remember, fetchImpl: async url => {
+    if (url.endsWith('/cart.js')) return new Response('', { status: 503 });
+    return Response.json({ resources: { results: { products: [{ ...product, available: false, price_min: null, price_max: null }] } } });
+  } });
+  const result = await prices(card);
+  assert.equal(result.offers.length, 0);
+  assert.equal(result.listings[0].available, false);
+  assert.deepEqual(await links('401games', card), { direct: true, url: `${store.origin}/products/bolt` });
+  assert.equal(linkRequests, 0);
+});
+
+test('frontend consumes partial stream chunks immediately and retains the latest quote if the stream fails', async () => {
+  let controller;
+  const updates = [];
+  const offer = { price: 1.25, storeName: 'Loja É', currency: 'CAD', available: true };
+  const stream = new ReadableStream({ start(value) { controller = value; } });
+  const prices = frontend({ fetch: async () => new Response(stream, { headers: { 'Content-Type': 'application/x-ndjson' } }) });
+  const pending = prices.get({ id: 'bolt', game: 'mtg' }, () => true, value => updates.push(value));
+  const bytes = new TextEncoder().encode(JSON.stringify({ offers: [offer], complete: false }) + '\n');
+  // Split both a JSON record and the UTF-8 store name across transport chunks.
+  const split = bytes.indexOf(0xc3) + 1;
+  controller.enqueue(bytes.slice(0, split));
+  controller.enqueue(bytes.slice(split));
+  while (!updates.length) await new Promise(resolve => setImmediate(resolve));
+  assert.equal(updates[0].offers[0].storeName, 'Loja É');
+  assert.equal(updates[0].complete, false);
+  controller.error(new Error('Disconnected'));
+  assert.equal((await pending).offers[0].price, 1.25);
+});
+
+test('fresh browser session cache avoids another lookup and expires normally', async () => {
+  const saved = new Map(); let calls = 0, time = Date.now();
+  class Clock extends Date { static now() { return time; } }
+  const session = { readJSON: (key, fallback) => JSON.parse(saved.get(key) || 'null') ?? fallback,
+    setItem: (key, value) => saved.set(key, value) };
+  const extra = { Date: Clock, AppStorage: { session }, fetch: async () => {
+    calls++; return Response.json({ offers: [{ price: 1.25 }], complete: true });
+  } };
+  const card = { id: 'bolt', game: 'mtg', name: 'Bolt' };
+  await frontend(extra).get(card);
+  await frontend(extra).get(card);
+  assert.equal(calls, 1);
+  time += 600001;
+  await frontend(extra).get(card);
+  assert.equal(calls, 2);
+});
+
+test('HTTP stream delivers a confirmed quote while another shop is blocked', async () => {
+  let releaseSlow;
+  const hold = new Promise(resolve => { releaseSlow = resolve; });
+  const server = createServer({ fetchImpl: async url => {
+    if (url.endsWith('/cart.js')) return Response.json({ currency: 'CAD' });
+    if (url.startsWith(store.origin)) await hold;
+    return Response.json({ resources: { results: { products: [product] } } });
+  } });
+  server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  try {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/api/store-price?${new URLSearchParams({ ...card, stream: '1' })}`,
+      { signal: AbortSignal.timeout(5000) });
+    assert.match(response.headers.get('content-type'), /application\/x-ndjson/);
+    const reader = response.body.getReader(), decoder = new TextDecoder();
+    let text = '', early = false;
+    while (!early) {
+      const chunk = await reader.read();
+      assert.equal(chunk.done, false);
+      text += decoder.decode(chunk.value, { stream: true });
+      const lines = text.split('\n'); text = lines.pop();
+      early = lines.some(line => { const value = JSON.parse(line); return value.offers.length > 0 && value.complete === false; });
+    }
+    releaseSlow();
+    while (!(await reader.read()).done) { /* Drain the final snapshots. */ }
+  } finally { releaseSlow(); await new Promise(resolve => server.close(resolve)); }
+});

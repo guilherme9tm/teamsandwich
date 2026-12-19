@@ -122,15 +122,17 @@ function pricePage() {
   } };
 }
 
-test('all page prices commit together after out-of-order responses and schedule sorting once', async () => {
+test('page prices appear as each card completes while sorting waits for the batch', async () => {
   const page = pricePage(), elements = page.show([1, 2, 3]);
   const cards = [1, 2, 3].map(id => ({ game: 'mtg', id: String(id), name: 'Bolt' }));
   const done = page.prices.enrich(cards);
   assert.equal(page.release.size, 3);
   page.release.get('2')();
   await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(elements.map(element => element.price.textContent), ['pending', 'pending', 'pending']);
-  assert.ok(cards.every(card => card._storePriceData === undefined));
+  assert.deepEqual(elements.map(element => element.price.textContent), ['pending', 'CAD 2', 'pending']);
+  assert.equal(cards[0]._storePriceData, undefined);
+  assert.equal(cards[1]._storePriceData.offers[0].price, 2);
+  assert.equal(page.scheduled.length, 0);
   page.release.get('3')(); page.release.get('1')();
   await done;
   assert.deepEqual(elements.map(element => element.price.textContent), ['CAD 1', 'CAD 2', 'CAD 3']);

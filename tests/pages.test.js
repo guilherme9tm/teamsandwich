@@ -368,13 +368,18 @@ test('Pokémon retailer links follow enriched printings and keep store preferenc
   try {
     const document = dom.window.document;
     await waitFor(() => {
-      const link = document.querySelector('.card [data-store-id="401games"]');
+      const link = document.querySelector('.card [data-store-id="silvergoblin"]');
       return link && new URL(link.href).searchParams.get('set') === 'Twilight Masquerade';
     }, 'enriched Pokémon printing');
     const links = [...document.querySelectorAll('.card [data-store-id]')];
     assert.deepEqual(links.map(link => link.dataset.storeId).sort(), JSON.parse(fs.readFileSync('data/stores.json', 'utf8')).filter(site => site.active && site.games.includes('pokemon') && site.searchUrlTemplate.pokemon).map(site => site.id).sort());
     for (const link of links.filter(link => link.dataset.storeId !== 'tcgplayer')) {
       const target = new URL(link.href);
+      if (link.dataset.storeId === '401games') {
+        assert.equal(target.href, 'https://store.401games.ca/products/test-card');
+        assert.match(link.querySelector('.store-quote').textContent, /1.75.*In stock/);
+        continue;
+      }
       assert.equal(target.pathname, '/api/store-link');
       assert.equal(target.searchParams.get('name'), 'Tangela');
       assert.equal(target.searchParams.get('set'), 'Twilight Masquerade');
@@ -418,6 +423,23 @@ test('Pokémon details offer Canadian store searches without representing conver
     const url = new URL(build(site, { game: 'pokemon', name, number: '001', collection: { name: 'Test & Set' } }));
     assert.equal(url.searchParams.get('q'), `${name} Test & Set 1`);
     assert.deepEqual([...url.searchParams.keys()], ['q', 'options[prefix]']);
+    assert.deepEqual(errors, []);
+  } finally { dom.window.close(); }
+});
+
+test('sold-out cards retain artwork, a direct store page and a clearly marked store price', async () => {
+  const offer = { storeId: '401games', storeName: '401 Games', currency: 'CAD', price: 4.25,
+    available: false, url: 'https://store.401games.ca/products/sold-out-card' };
+  const { dom, errors } = page('card-detail.html', '?id=first-print&storeUnavailable=other', { storeOffers: [offer] });
+  try {
+    const document = dom.window.document;
+    await waitFor(() => document.querySelector('[data-store-id="401games"] .store-quote')?.textContent.includes('Out of stock'), 'sold-out quote');
+    assert.ok(document.querySelector('.detail-card-img'));
+    const link = document.querySelector('[data-store-id="401games"]');
+    assert.equal(link.href, offer.url);
+    assert.match(link.querySelector('.store-quote').textContent, /4.25.*Out of stock/);
+    assert.ok(!document.querySelector('.primary-price-panel > strong').textContent.includes('4.25'));
+    assert.match(document.querySelector('[role="status"]').textContent, /card remains available here/);
     assert.deepEqual(errors, []);
   } finally { dom.window.close(); }
 });

@@ -16,7 +16,7 @@ function matches(product, card) {
   const boundaries = [...title.matchAll(/\s+[–—|]|\s+-\s+|\s*[\[({#]/g)].map(match => match.index);
   if (![title.length, ...boundaries].some(end => normalize(title.slice(0, end)) === normalize(name))) return false;
   if (/\b(bundle|playset|booster|sleeves|deck box)\b/i.test(title)) return false;
-  const context = normalize(`${title} ${product.vendor || ''} ${(product.tags || []).join(' ')}`);
+  const context = normalize(`${title} ${product.vendor || ''} ${Array.isArray(product.tags) ? product.tags.join(' ') : product.tags || ''}`);
   const contains = value => (` ${context} `).includes(` ${normalize(value)} `);
   if (card.number && !contains(card.number) && !contains(String(card.number).replace(/^0+(?=\d)/, ''))) return false;
   const pokemonCode = card.game === 'pokemon' && card.setCode && card.number
@@ -57,7 +57,7 @@ function createStoreLinks({ fetchImpl = fetch, stores = directory, now = Date.no
         // edition so the ten predictive results contain the selected printing.
         const identity = card.game === 'pokemon' && storeId === 'facetoface' && card.setCode && card.number
           ? [card.name, `${card.setCode}-${card.number}`] : [card.name, card.set, card.number];
-        const params = new URLSearchParams({ q: identity.filter(Boolean).join(' '), 'resources[type]': 'product', 'resources[limit]': '10', 'resources[options][fields]': 'title,tag' });
+        const params = new URLSearchParams({ q: identity.filter(Boolean).join(' '), 'resources[type]': 'product', 'resources[limit]': '10', 'resources[options][fields]': 'title,tag', 'resources[options][unavailable_products]': 'show' });
         const url = shopify.has(storeId) ? `${origin}/search/suggest.json?${params}` : fallback;
         const response = await fetchImpl(url, { signal: AbortSignal.timeout(8000), redirect: 'error', headers: { Accept: shopify.has(storeId) ? 'application/json' : 'text/html' } });
         if (response.status === 429) cooldown.set(origin, now() + Math.max(60000, Number(response.headers.get('retry-after')) * 1000 || 0));
@@ -94,6 +94,17 @@ function createStoreLinks({ fetchImpl = fetch, stores = directory, now = Date.no
     pending.set(key, task.finally(() => pending.delete(key)));
     return pending.get(key);
   }
+  resolve.remember = (storeId, card, products) => {
+    const store = stores.find(item => item.id === storeId);
+    if (!store?.searchUrlTemplate?.[card.game]) return;
+    const origin = new URL(store.searchUrlTemplate[card.game]).origin;
+    const product = products.find(item => matchesLink(item, card) && /^[\w-]{1,240}$/.test(item.handle || ''));
+    if (product) {
+      if (cache.size >= 300) cache.delete(cache.keys().next().value);
+      cache.set(JSON.stringify([storeId, card]), { until: now() + 3600000,
+        value: { url: `${origin}/products/${product.handle}`, direct: true } });
+    }
+  };
   return resolve;
 }
-module.exports = { createStoreLinks, matches };
+module.exports = { createStoreLinks, matches, matchesLink };

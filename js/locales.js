@@ -328,6 +328,13 @@ for (const [lang, label] of Object.entries({ en: 'Did you mean:', pt: 'Você qui
 for (const [lang, label] of Object.entries({ en: 'General reference: {price}', pt: 'Referência geral: {price}', es: 'Referencia general: {price}', fr: 'Référence générale : {price}', de: 'Allgemeiner Richtpreis: {price}' })) I18N.dict[lang].generalPriceReference = label;
 for (const [lang, label] of Object.entries({ en: 'View card at', pt: 'Ver carta em', es: 'Ver carta en', fr: 'Voir la carte chez', de: 'Karte ansehen bei' })) I18N.dict[lang].viewCardAtStore = label;
 for (const [lang, label] of Object.entries({ en: 'Lowest store price', pt: 'Menor preço nas lojas', es: 'Menor precio en tiendas', fr: 'Prix boutique le plus bas', de: 'Niedrigster Shoppreis' })) I18N.dict[lang].lowestStorePrice = label;
+for (const [lang, labels] of Object.entries({
+ en: ['Checking stores…', 'Product page not confirmed. The card remains available here; try another store.'],
+ pt: ['Consultando lojas…', 'Página do produto não confirmada. A carta continua disponível aqui; tente outra loja.'],
+ fr: ['Consultation des boutiques…', 'Page produit non confirmée. La carte reste disponible ici ; essayez une autre boutique.'],
+ es: ['Consultando tiendas…', 'Página del producto no confirmada. La carta sigue disponible aquí; prueba otra tienda.'],
+ de: ['Shops werden geprüft…', 'Produktseite nicht bestätigt. Die Karte bleibt hier verfügbar; versuche einen anderen Shop.']
+})) Object.assign(I18N.dict[lang], { loadingStorePrices: labels[0], storeProductUnconfirmed: labels[1] });
 
 for (const [lang, labels] of Object.entries({
  en: ['Filtering/sorting only loaded cards:', 'total unknown', 'Load all pages', 'Stop loading'],

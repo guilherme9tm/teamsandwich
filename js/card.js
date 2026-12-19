@@ -88,6 +88,7 @@ function renderCardElement(cardData, selected = getSelected(false)) {
   const cardImage = card.querySelector('.card-img-link img');
   if (cardImage) handleCardImageError(cardImage, cardData);
   StorePrices.paintPrice(card.querySelector('.card-price'), cardData);
+  StorePrices.paintStores(card, cardData);
   card.querySelector('.card-actions-row').append(createWishlistButton(cardData, { compact: true, feedbackTarget: card.querySelector('.card-feedback') }));
 
   return card;
