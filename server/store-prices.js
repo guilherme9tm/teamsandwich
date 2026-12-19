@@ -1,6 +1,6 @@
 const directory = require('../data/stores.json');
 const { matches, matchesLink } = require('./store-links');
-const { priceStores, searchTerms, searchPath, validHandle } = require('./store-search');
+const { priceStores, shopifyHeaders, searchTerms, searchPath, validHandle } = require('./store-search');
 const conditions = {
   '401games': ['NM', 'SP', 'LP', 'MP', 'HP', 'DMG'],
   facetoface: ['NM', 'PL', 'HP', 'DMG'],
@@ -50,7 +50,7 @@ function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now
       const timeout = AbortSignal.timeout(8000);
       let response;
       try {
-        response = await fetchImpl(origin + path, { headers: { Accept: 'application/json' }, redirect: 'error', signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
+        response = await fetchImpl(origin + path, { headers: shopifyHeaders, redirect: 'error', signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
       } catch (error) {
         if (!signal?.aborted && path !== '/cart.js') cooldown.set(origin, now() + 15000);
         throw error;

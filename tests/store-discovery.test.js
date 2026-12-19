@@ -31,6 +31,34 @@ test('one detail request resolves all conditions and links to the variant actual
   assert.deepEqual(calls, ['/cart.js', '/search/suggest.json', '/products/pikachu-025.js']);
 });
 
+test('a server outside Canada requests the same Canadian market for search, price, currency and links', async () => {
+  const requests = [];
+  const options = { stores: [store('houseofcards')], fetchImpl: async (url, { headers }) => {
+    const path = new URL(url).pathname;
+    const ca = headers.Cookie === 'localization=CA; cart_currency=CAD';
+    requests.push([path, ca]);
+    if (path === '/cart.js') return Response.json({ currency: ca ? 'CAD' : 'USD' });
+    if (path === '/search/suggest.json') return results(ca ? [product] : []);
+    return Response.json({ ...product, variants: [{ id: 456, price: ca ? 60 : 42, available: true }] });
+  } };
+  const data = await createStorePrices(options)(pikachu);
+  assert.equal(data.offers[0].price, 0.60);
+  assert.equal(data.offers[0].currency, 'CAD');
+  assert.equal((await createStoreLinks(options)('houseofcards', pikachu)).direct, true);
+  assert.deepEqual(requests, [['/cart.js', true], ['/search/suggest.json', true],
+    ['/products/pikachu-025.js', true], ['/search/suggest.json', true]]);
+});
+
+test('a store that still returns USD supplies a direct listing but no CAD price', async () => {
+  const prices = createStorePrices({ stores: [store('deckoutgaming')], fetchImpl: async url =>
+    url.endsWith('/cart.js') ? Response.json({ currency: 'USD' }) : results([{ ...product, price_max: product.price_min }]) });
+  const data = await prices(pikachu);
+  assert.equal(data.listings[0].available, true);
+  assert.deepEqual(data.offers, []);
+  assert.deepEqual(data.ranges, []);
+  assert.deepEqual(data.unavailable, ['deckoutgaming']);
+});
+
 test('price and link resolution retry a shorter Magic query while enforcing the requested printing', async () => {
   const card = { game: 'mtg', name: 'The One Ring', set: 'The Lord of the Rings: Tales of Middle-earth', setCode: 'ltr', number: '246' };
   const queries = [];

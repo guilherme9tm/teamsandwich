@@ -1,7 +1,7 @@
 const directory = require('../data/stores.json');
 const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const decode = value => String(value).replace(/&(?:amp|quot|apos|lt|gt|#39|#x27);/g, entity => ({ '&amp;': '&', '&quot;': '"', '&apos;': "'", '&#39;': "'", '&#x27;': "'", '&lt;': '<', '&gt;': '>' })[entity]);
-const { shopify, searchTerms, searchPath, validHandle } = require('./store-search');
+const { shopify, shopifyHeaders, searchTerms, searchPath, validHandle } = require('./store-search');
 
 // Compare the collector field, never the denominator in 005/025, a set year
 // or an unrelated numeric tag. Silver Goblin pads some Magic numbers to 3 digits.
@@ -98,7 +98,8 @@ function createStoreLinks({ fetchImpl = fetch, stores = directory, now = Date.no
         const signal = AbortSignal.timeout(8000);
         const readProducts = async query => {
           const url = shopify.has(storeId) ? origin + searchPath(query) : fallback;
-          const response = await fetchImpl(url, { signal, redirect: 'error', headers: { Accept: shopify.has(storeId) ? 'application/json' : 'text/html' } });
+          const headers = shopify.has(storeId) ? shopifyHeaders : { Accept: 'text/html' };
+          const response = await fetchImpl(url, { signal, redirect: 'error', headers });
           if (response.status === 429) cooldown.set(origin, now() + Math.max(60000, Number(response.headers.get('retry-after')) * 1000 || 0));
           if (!response.ok) throw new Error('sourceUnavailable');
           const text = await response.text();
