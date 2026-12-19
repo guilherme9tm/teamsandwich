@@ -45,6 +45,12 @@
     authImportLegacy: ['Recover previous decks from this browser', 'Recuperar decks anteriores deste navegador', 'Recuperar mazos anteriores de este navegador', 'Récupérer les anciens decks de ce navigateur', 'Frühere Decks dieses Browsers wiederherstellen'],
     authImportLegacyConfirm: ['Copy the previous shared library to this account? Only continue if these decks belong to you. The original will be preserved.', 'Copiar a biblioteca compartilhada anterior para esta conta? Continue apenas se esses decks forem seus. O original será preservado.', '¿Copiar la biblioteca compartida anterior a esta cuenta? Continúa solo si estos mazos son tuyos. Se conservará el original.', 'Copier l’ancienne bibliothèque partagée dans ce compte ? Continuez uniquement si ces decks vous appartiennent. L’original sera conservé.', 'Frühere gemeinsame Bibliothek in dieses Konto kopieren? Nur fortfahren, wenn die Decks dir gehören. Das Original bleibt erhalten.'],
     canadianPokemonStores: ['Canadian stores · Pokémon', 'Lojas do Canadá · Pokémon', 'Tiendas de Canadá · Pokémon', 'Boutiques du Canada · Pokémon', 'Kanadische Läden · Pokémon'],
+    noStoreOffers: ['No offers found', 'Nenhuma oferta encontrada', 'Sin ofertas', 'Aucune offre trouvée', 'Keine Angebote gefunden'],
+    chooseStores: ['Select stores', 'Selecione lojas', 'Selecciona tiendas', 'Sélectionnez des boutiques', 'Shops auswählen'],
+    storeCheckFailed: ['Store check failed', 'Falha na consulta', 'Error de consulta', 'Échec de la vérification', 'Abfrage fehlgeschlagen'],
+    storeCheckIncomplete: ['Some stores did not respond', 'Algumas lojas não responderam', 'Algunas tiendas no respondieron', 'Certaines boutiques n’ont pas répondu', 'Einige Shops haben nicht geantwortet'],
+    storePriceRange: ['Price range', 'Faixa de preço', 'Rango de precios', 'Fourchette de prix', 'Preisspanne'],
+    checkStorePrice: ['Check price at store', 'Ver preço na loja', 'Ver precio en tienda', 'Voir le prix en boutique', 'Preis im Shop prüfen'],
     canadianPokemonStoresDesc: ['Search the selected printing at Canadian stores. Confirm price in CAD, condition, finish and stock at the store. TCGplayer is a separate market reference; the estimate above is not a store quote.', 'Pesquise esta edição nas lojas canadenses. Confira preço em CAD, condição, acabamento e estoque na loja. TCGplayer é uma referência de mercado separada; a estimativa acima não é uma cotação da loja.', 'Busca esta edición en tiendas canadienses. Confirma precio en CAD, estado, acabado y existencias en la tienda. TCGplayer es una referencia de mercado separada; la estimación anterior no es una oferta de la tienda.', 'Recherchez cette édition dans les boutiques canadiennes. Vérifiez prix en CAD, état, finition et stock en boutique. TCGplayer est une référence distincte ; l’estimation ci-dessus n’est pas un prix de boutique.', 'Diese Ausgabe bei kanadischen Läden suchen. CAD-Preis, Zustand, Ausführung und Bestand im Laden prüfen. TCGplayer ist eine separate Marktreferenz; die Schätzung oben ist kein Ladenangebot.'],
     allDeckGames: ['All games', 'Todos os jogos', 'Todos los juegos', 'Tous les jeux', 'Alle Spiele'],
     pokemonCardExample: ['E.g. Pikachu', 'Ex.: Pikachu', 'Ej.: Pikachu', 'Ex. : Pikachu', 'Z. B. Pikachu'],
@@ -354,9 +360,9 @@ for (const [lang, label] of Object.entries({
 })) I18N.dict[lang].referencePriceNote = label;
 
 for (const [lang, labels] of Object.entries({
- en: ['Public store API quotes (limited coverage; excludes shipping/tax). Compare condition and finish; confirm at checkout.', 'In stock', 'Out of stock'],
- pt: ['Ofertas da API pública da loja (cobertura parcial; sem frete/impostos). Compare condição e acabamento; confirme no checkout.', 'Em estoque', 'Sem estoque'],
- fr: ['Offres API publiques (couverture partielle; hors livraison/taxes). Comparez état et finition; confirmez au paiement.', 'En stock', 'Épuisé'],
- es: ['Ofertas API públicas (cobertura parcial; sin envío/impuestos). Compara estado y acabado; confirma al pagar.', 'Disponible', 'Agotado'],
- de: ['Öffentliche Shop-API-Angebote (begrenzte Abdeckung; ohne Versand/Steuern). Zustand und Ausführung vergleichen; beim Kauf bestätigen.', 'Auf Lager', 'Ausverkauft']
+ en: ['Prices in CAD before tax and shipping. Check the condition, finish and stock at the store.', 'In stock', 'Out of stock'],
+ pt: ['Preços em CAD, sem impostos e frete. Confira a condição, o acabamento e o estoque na loja.', 'Em estoque', 'Sem estoque'],
+ fr: ['Prix en CAD hors taxes et livraison. Vérifiez l’état, la finition et le stock en boutique.', 'En stock', 'Épuisé'],
+ es: ['Precios en CAD sin envío ni impuestos. Confirma el estado, el acabado y las existencias en la tienda.', 'En stock', 'Agotado'],
+ de: ['Preise in CAD ohne Steuern und Versand. Zustand, Ausführung und Bestand im Shop prüfen.', 'Auf Lager', 'Ausverkauft']
 })) Object.assign(I18N.dict[lang], Object.fromEntries(['storeQuoteNote', 'inStock', 'outOfStock'].map((key, index) => [key, labels[index]])));

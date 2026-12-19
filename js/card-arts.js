@@ -3,6 +3,7 @@ let nextArtsPage = 1;
 let artsLoading = false;
 let artsError = null;
 let artsController = null;
+let printingObserver = null;
 
 function getEditionKey(card) {
   if (['onepiece', 'yugioh'].includes(card.game)) return JSON.stringify([card.game, card.source, card.id]);
@@ -57,6 +58,25 @@ async function loadAlternateArts() {
 function renderArtsGallery() {
   const prices = document.getElementById('printingPrices');
   if (prices) {
+    printingObserver?.disconnect();
+    // Large reprint lists should not compete with the selected card for store lookups.
+    const visibleRows = new Map();
+    const check = row => {
+      const printing = visibleRows.get(row);
+      if (!printing || !row.isConnected) return;
+      const paint = data => {
+        if (!row.isConnected) return;
+        printing._storePriceData = data;
+        StorePrices.paintPrice(row.querySelector('strong'), printing);
+      };
+      void StorePrices.get(printing, () => row.isConnected, paint).then(paint);
+    };
+    printingObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver((entries, observer) => {
+      for (const entry of entries) if (entry.isIntersecting) {
+        observer.unobserve(entry.target);
+        check(entry.target);
+      }
+    }, { rootMargin: '100px' }) : null;
     prices.replaceChildren();
     for (const printing of alternateArts) {
       const row = document.createElement('a');
@@ -66,9 +86,12 @@ function renderArtsGallery() {
       const label = document.createElement('span');
       label.textContent = `${printing.collection.name || printing.collection.id} #${printing.number} · ${printing.metadata.lang || 'en'}`;
       const values = document.createElement('strong');
-      values.textContent = CardPrices.entries(printing).map(price => `${CardPrices.format(price, I18N.current) || I18N.t('priceUnavailable')} (${price.variant})`).join(' · ') || I18N.t('priceUnavailable');
+      StorePrices.paintPrice(values, printing);
       row.append(label, values);
       prices.append(row);
+      visibleRows.set(row, printing);
+      if (printingObserver) printingObserver.observe(row);
+      else check(row);
     }
     const more = document.createElement('button');
     more.type = 'button';

@@ -87,9 +87,25 @@ function createServer({ apiKey = process.env.TOPDECK_API_KEY, fetchImpl = fetch,
           response.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store',
             'X-Content-Type-Options': 'nosniff', 'X-Accel-Buffering': 'no' });
           response.flushHeaders();
+          // Coalesce near-simultaneous snapshots. Always send the first in-stock
+          // quote immediately and send the complete response exactly once.
+          let timer, latest, sentPrice = false;
           const publish = value => { if (!response.destroyed) response.write(JSON.stringify(value) + '\n'); };
-          try { publish(await storePrices(card, publish)); }
+          const update = value => {
+            if (value.complete || response.destroyed) return;
+            latest = value;
+            if (!sentPrice && value.offers.some(offer => offer.available)) {
+              sentPrice = true;
+              clearTimeout(timer);
+              timer = null;
+              publish(value);
+            } else if (!timer) {
+              timer = setTimeout(() => { timer = null; publish(latest); }, 60);
+            }
+          };
+          try { publish(await storePrices(card, update)); }
           catch { publish({ error: 'sourceUnavailable', complete: true }); }
+          finally { clearTimeout(timer); }
           return response.end();
         }
         return json(response, 200, await storePrices(card));

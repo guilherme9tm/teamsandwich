@@ -25,8 +25,6 @@ function renderCardElement(cardData, selected = getSelected(false)) {
   const currentLang = 'en';
   let img = getCardImageUrl(cardData, currentLang);
 
-  const cad = StorePrices.display(cardData).text;
-
   const card = document.createElement("div");
   card.className = "card";
   card.dataset.printingId = cardData.id;
@@ -41,11 +39,12 @@ function renderCardElement(cardData, selected = getSelected(false)) {
     <div class="card-copy">
     ${cardData._deck ? `<span class="deck-card-badge">${cardData._deck.quantity} × · ${I18N.t(cardData._deck.section === 'sideboard' ? 'sideboard' : 'mainDeck')}</span>` : ''}
     <div class="card-price-row">
-      <em class="card-price">${escapeHTML(cad)}</em>
+      <em class="card-price"></em>
       <div class="card-actions-row">
         <button type="button" class="toggle-btn" onclick="toggleCard(this)" aria-expanded="false" data-i18n-aria="quickPreviewTooltip" data-i18n-title="quickPreviewTooltip" aria-label="${I18N.t('quickPreviewTooltip')}" title="${I18N.t('quickPreviewTooltip')}">${STORE_ACTION_SVG}</button>
       </div>
     </div>
+    <small class="card-price-source"></small>
     <div class="card-feedback"></div>
     </div>
   `;
@@ -342,10 +341,6 @@ function renderPagination() {
   buildNav(navBottom);
 }
 
-function getCardPrice(card) {
-  return CardPrices.toCAD(CardPrices.main(card))?.value ?? null;
-}
-
 function getCardColors(card) {
   const colors = card.colors || card.color_identity || [];
   if (card.card_faces && card.card_faces.length > 0) {
@@ -404,10 +399,10 @@ function applyFilters(resetPage = true, preserveVisible = false) {
 
   if (activeSort === 'alpha') {
     result.sort((a, b) => a.name.localeCompare(b.name));
-  } else if (activeSort === 'price-asc') {
-    result.sort((a, b) => (StorePrices.main(a)?.value ?? Infinity) - (StorePrices.main(b)?.value ?? Infinity));
-  } else if (activeSort === 'price-desc') {
-    result.sort((a, b) => (StorePrices.main(b)?.value ?? -Infinity) - (StorePrices.main(a)?.value ?? -Infinity));
+  } else if (activeSort === 'price-asc' || activeSort === 'price-desc') {
+    const direction = activeSort === 'price-asc' ? 1 : -1;
+    const prices = new Map(result.map(card => [card, StorePrices.main(card)?.value ?? direction * Infinity]));
+    result.sort((a, b) => direction * (prices.get(a) - prices.get(b)));
   }
 
   filteredCards = [...result, ...notFound];
@@ -599,5 +594,4 @@ window.addEventListener('languageChanged', () => {
   renderLoadControls();
 });
 
-window.addEventListener('pricesChanged', () => { if (allCards.length) applyFilters(false); });
 window.addEventListener('storesChanged', () => { if (allCards.length) applyFilters(false); });

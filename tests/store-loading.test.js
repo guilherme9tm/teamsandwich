@@ -18,6 +18,14 @@ function frontend(extra = {}) {
   return context.prices;
 }
 
+async function waitForUpdate(predicate) {
+  const deadline = Date.now() + 4000;
+  while (!predicate()) {
+    assert.ok(Date.now() < deadline, 'Timed out waiting for a live price update');
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+}
+
 test('prices and product links arrive before a slow store finishes and subscribers share work', async () => {
   let releaseSlow, reachedSlow;
   const waiting = new Promise(resolve => { reachedSlow = resolve; });
@@ -33,7 +41,7 @@ test('prices and product links arrive before a slow store finishes and subscribe
   const result = prices(card, value => updates.push(value));
   await waiting;
   // The fast shop finishes independently of the deliberately blocked one.
-  while (!updates.some(value => value.offers.length)) await new Promise(resolve => setImmediate(resolve));
+  await waitForUpdate(() => updates.some(value => value.offers.length));
   assert.equal(updates.at(-1).complete, false);
   assert.equal(updates.at(-1).listings[0].url, `${store.origin}/products/bolt`);
   const joined = prices(card, value => lateUpdates.push(value));
@@ -71,11 +79,34 @@ test('frontend consumes partial stream chunks immediately and retains the latest
   const split = bytes.indexOf(0xc3) + 1;
   controller.enqueue(bytes.slice(0, split));
   controller.enqueue(bytes.slice(split));
-  while (!updates.length) await new Promise(resolve => setImmediate(resolve));
+  await waitForUpdate(() => updates.length);
   assert.equal(updates[0].offers[0].storeName, 'Loja É');
   assert.equal(updates[0].complete, false);
   controller.error(new Error('Disconnected'));
-  assert.equal((await pending).offers[0].price, 1.25);
+  const final = await pending;
+  assert.equal(final.offers[0].price, 1.25);
+  assert.equal(final.interrupted, true);
+  assert.equal(final.complete, true);
+});
+
+test('a re-rendered printing receives its queued lookup after the previous row was detached', async () => {
+  let release;
+  const blocked = new Promise(resolve => { release = resolve; });
+  const calls = [];
+  const prices = frontend({ fetch: async url => {
+    calls.push(new URL(url, 'http://localhost').searchParams.get('printingId'));
+    await blocked;
+    return Response.json({ offers: [], complete: true });
+  } });
+  const jobs = Array.from({ length: 6 }, (_, index) => prices.get({ ...card, id: String(index) }));
+  const printing = { ...card, id: 'reprint' };
+  const previous = prices.get(printing, () => false);
+  const replacement = prices.get(printing, () => true);
+  assert.equal(calls.length, 6);
+  release();
+  await Promise.all([...jobs, previous]);
+  assert.equal((await replacement).complete, true);
+  assert.equal(calls.filter(id => id === printing.id).length, 1);
 });
 
 test('fresh browser session cache avoids another lookup and expires normally', async () => {
@@ -137,23 +168,46 @@ test('MTG offers without a collector number are exposed as edition prices, never
   const display = frontend({ getSelected: () => ['401games'], I18N: { current: 'en', t: key => key },
     CardPrices: { format: price => `CAD ${price.value}` } });
   const selected = { ...card, _storePriceData: data };
-  assert.equal(display.main(selected), null);
+  assert.equal(display.main(selected).value, 1.25, 'sort by the displayed, identified edition price');
   assert.equal(display.display(selected).kind, 'edition');
   assert.match(display.display(selected).text, /1.25.*editionPrice/);
 });
 
-test('display replaces missing store prices with labeled references and keeps partial lookups loading', () => {
+test('store price states distinguish an empty search, failed checks and pending data without falling back to market prices', () => {
   const display = frontend({ getSelected: () => ['401games'], I18N: { current: 'en', t: key => key },
     CardPrices: { main: card => card.reference, formatReference: price => `Reference: USD ${price.value}` } });
   const selected = { ...card, reference: { value: 2, currency: 'USD', market: 'TCGplayer', variant: 'normal' },
     _storePriceData: { offers: [], complete: true } };
-  assert.equal(display.display(selected).text, 'Reference: USD 2');
-  assert.equal(display.display(selected).kind, 'reference');
+  assert.equal(display.display(selected).text, 'noStoreOffers');
+  assert.equal(display.display(selected).kind, 'empty');
   assert.equal(display.main(selected), null);
-  assert.match(display.caption(selected), /TCGplayer/);
-  delete selected.reference;
+  assert.equal(display.caption(selected), '');
   selected._storePriceData.complete = false;
   assert.equal(display.display(selected).text, 'loadingStorePrices');
   selected._storePriceData.complete = true;
-  assert.equal(display.display(selected).text, 'priceUnavailable');
+  selected._storePriceData.unavailable = ['401games'];
+  assert.equal(display.display(selected).text, 'storeCheckFailed');
+  selected._storePriceData = { offers: [], complete: true, checkedStores: ['401games'], interrupted: true };
+  assert.equal(display.display(selected).text, 'storeCheckIncomplete');
+  selected._storePriceData = null;
+  assert.equal(display.display(selected).text, 'storeCheckFailed');
+});
+
+test('available ranges are labeled, never quoted as exact prices, and outrank sold-out variants', () => {
+  const display = frontend({ getSelected: () => ['a', 'b'], I18N: { current: 'en', t: key => key },
+    CardPrices: { format: price => `CAD ${price.value}` } });
+  const range = { storeId: 'a', storeName: 'First', available: true, currency: 'CAD', min: 2, max: 5, url: 'https://a.example/products/bolt' };
+  const other = { storeId: 'b', storeName: 'Second', available: false, currency: 'CAD', price: 0.5, url: 'https://b.example/products/bolt' };
+  const result = { offers: [other], ranges: [range], complete: true };
+  const selected = { ...card, _storePriceData: result };
+  assert.equal(display.main(selected), null);
+  assert.match(display.display(selected).text, /CAD 2–CAD 5.*storePriceRange/);
+  other.available = true;
+  assert.equal(display.display(selected).text, 'CAD 0.5');
+  result.offers = [];
+  range.available = false;
+  assert.match(display.display(selected).text, /CAD 2–CAD 5.*outOfStock/);
+  result.listings = [{ ...other, price: undefined }];
+  assert.equal(display.display(selected).text, 'inStock · checkStorePrice');
+  assert.doesNotMatch(display.display(selected).text, /outOfStock/);
 });

@@ -1,7 +1,8 @@
 const directory = require('../data/stores.json');
 const { matches, matchesLink } = require('./store-links');
+const { priceStores, searchTerms, searchPath, validHandle } = require('./store-search');
 const conditions = {
-  '401games': ['NM', 'LP', 'MP', 'HP', 'DMG'],
+  '401games': ['NM', 'SP', 'LP', 'MP', 'HP', 'DMG'],
   facetoface: ['NM', 'PL', 'HP', 'DMG'],
   silvergoblin: ['Near Mint', 'Lightly Played', 'Moderately Played', 'Heavily Played', 'Damaged'],
   cardbrawlers: ['Near Mint', 'Lightly Played', 'Moderately Played', 'Heavily Played', 'Damaged'],
@@ -16,10 +17,16 @@ function decimalCents(value) {
   return Number.isSafeInteger(cents) ? cents : null;
 }
 // Only explicitly verified public Shopify Ajax endpoints. Never accepts client URLs.
-const sources = ['facetoface', 'silvergoblin', '401games', 'cardbrawlers', 'locallegends'].map(id => {
+const sources = priceStores.map(id => {
   const store = directory.find(store => store.id === id);
-  return { ...store, origin: new URL(store.searchUrlTemplate.mtg).origin };
+  return { ...store, origin: new URL(Object.values(store.searchUrlTemplate).find(Boolean)).origin };
 });
+// Retain inventory fields only. Store descriptions and image galleries can be
+// much larger than the data needed by a whole page of quotes.
+function inventory({ id, title, vendor, tags, handle, type, available, price_min, price_max, variants }) {
+  return { id, title, vendor, tags, handle, type, available, price_min, price_max,
+    variants: Array.isArray(variants) ? variants.filter(Boolean).map(({ id, title, price, available }) => ({ id, title, price, available })) : [] };
+}
 function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now, rememberProducts = () => {} } = {}) {
   const cache = new Map(), pending = new Map(), cooldown = new Map(), pools = new Map(), currencies = new Map(), responses = new Map(), downloads = new Map();
   const listeners = new Map(), latest = new Map();
@@ -27,10 +34,12 @@ function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now
     const key = origin + path;
     if (responses.get(key)?.expires > now()) return responses.get(key).data;
     if (downloads.has(key)) return downloads.get(key);
+    if (cooldown.get(origin) > now()) throw new Error('rateLimited');
     if (!pools.has(origin)) pools.set(origin, { lanes: Array.from({ length: 3 }, () => Promise.resolve()), next: 0, start: Promise.resolve() });
     const pool = pools.get(origin), lane = pool.next++ % pool.lanes.length;
     const job = pool.lanes[lane].then(async () => {
       if (responses.get(key)?.expires > now()) return responses.get(key).data;
+      if (cooldown.get(origin) > now() || signal?.aborted) throw new Error('sourceUnavailable');
       // Overlap slow responses, while keeping starts paced and at most three
       // requests active per shop. Shared requests (e.g. cart.js) download once.
       const turn = pool.start;
@@ -54,9 +63,13 @@ function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now
       // Shopify .js Ajax responses are JSON served as text/javascript on some
       // shops. Parse as JSON only; never execute script or consume HTML.
       if (!response.ok || !/^(?:application\/json|(?:text|application)\/javascript)/i.test(response.headers.get('content-type') || '')) throw new Error('sourceUnavailable');
-      const data = await response.json();
-      if (responses.size >= 2000) responses.delete(responses.keys().next().value);
-      responses.set(key, { data, expires: now() + 600000 });
+      const raw = await response.json();
+      if (path === '/cart.js') return { currency: raw.currency };
+      const products = raw.resources?.results?.products;
+      if (path.startsWith('/search/') && !Array.isArray(products)) throw new Error('invalidResponse');
+      const data = path.startsWith('/search/') ? products.filter(Boolean).map(inventory) : inventory(raw);
+      if (responses.size >= 1200) responses.delete(responses.keys().next().value);
+      responses.set(key, { data, expires: now() + (data.length === 0 ? 60000 : 600000) });
       return data;
     });
     pool.lanes[lane] = job.catch(() => {});
@@ -78,71 +91,93 @@ function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now
       currencies.set(origin, { unavailable: true, expires: now() + 15000 });
       return null;
     });
-    async function searchProducts(condition = '') {
-      // Collector numbers repeat across games and sets. Searching only for the
-      // number fills Shopify's ten-result window with unrelated products.
-      const identity = card.game === 'pokemon' && store.id === 'facetoface' && card.setCode && card.number
-        ? [card.name, `${card.setCode}-${card.number}`] : [card.name, card.set, card.number];
-      const params = new URLSearchParams({ q: [...identity, condition].filter(Boolean).join(' '),
-        'resources[type]': 'product', 'resources[limit]': '10', 'resources[options][fields]': 'title,tag,variants.title',
-        'resources[options][unavailable_products]': 'show' });
-      const search = await json(origin, `/search/suggest.json?${params}`, signal);
-      const candidates = search.resources?.results?.products;
-      if (!Array.isArray(candidates)) throw new Error('invalidResponse');
-      const products = candidates.filter(item => matchesLink(item, card) && /^[\w-]{1,240}$/.test(item.handle));
-      rememberProducts(store.id, card, products);
-      publish([], products.map(item => ({ storeId: store.id, storeName: store.name,
-        url: `${origin}/products/${item.handle}`, available: typeof item.available === 'boolean' ? item.available : null })));
-      return products;
+    const search = async query => {
+      const products = await json(origin, searchPath(query), signal);
+      return products.filter(item => validHandle(item.handle) && matchesLink(item, card)
+        && (!item.type || /singles?\b/i.test(item.type)));
+    };
+    let candidates = [], query;
+    for (query of searchTerms(store.id, card)) {
+      candidates = await search(query);
+      if (candidates.length) break;
     }
-    // Product discovery is independent of currency and stock. A currency failure
-    // must not hide an otherwise valid (possibly sold-out) product page.
-    const candidates = await searchProducts();
+    if (!candidates.length) return;
+    const rank = item => (item.available === true ? 0 : 2) + (matches(item, card) ? 0 : 1);
+    candidates.sort((a, b) => rank(a) - rank(b));
+    rememberProducts(store.id, card, candidates);
+    const listing = item => ({
+      storeId: store.id, storeName: store.name, url: origin + '/products/' + item.handle,
+      matchLevel: matches(item, card) ? 'printing' : 'edition',
+      available: typeof item.available === 'boolean' ? item.available : null
+    });
+    publish({ listings: candidates.map(listing) });
     const cart = await currency;
-    if (!cart || cart.unavailable) throw new Error('currencyUnavailable');
-    if (cart.currency !== 'CAD') return [];
-    const offers = [];
+    if (!cart || cart.unavailable || cart.currency !== 'CAD') throw new Error('currencyUnavailable');
+
+    const offers = new Map(), ranges = [];
     function add(item, variant, cents) {
       if (cents == null || typeof variant.available !== 'boolean') return;
       if (variant.id != null && !Number.isSafeInteger(variant.id)) return;
-      const url = `${origin}/products/${encodeURIComponent(item.handle)}${variant.id != null ? `?variant=${variant.id}` : ''}`;
-      if (offers.some(offer => offer.url === url)) return;
-      offers.push({ storeId: store.id, storeName: store.name, game: card.game, name: card.name, set: card.set, number: card.number,
-        matchLevel: matches(item, card) ? 'printing' : 'edition',
+      const product = listing(item);
+      const url = product.url + (variant.id == null ? '' : '?variant=' + variant.id);
+      offers.set(url, { ...product, game: card.game, name: card.name, set: card.set, number: card.number,
         currency: 'CAD', price: cents / 100, available: variant.available, variant: variant.title || null,
         url, checkedAt: new Date(now()).toISOString() });
-      publish(offers, []);
     }
-    if (conditions[store.id]) {
-      // Predictive variants contain decimal prices and explicit variant stock.
-      // Product-level price_min can belong to an unavailable condition.
-      const singles = candidates.filter(item => /single/i.test(item.type || ''));
-      const collect = item => {
-        for (const variant of item.variants || []) if (Number.isSafeInteger(variant.id)) add(item, variant, decimalCents(variant.price));
-        const min = decimalCents(item.price_min), max = decimalCents(item.price_max);
-        if (min != null && min === max && !(item.variants || []).length) add(item, { available: item.available }, min);
-      };
-      singles.forEach(collect);
-      const unresolved = singles.filter(item => item.available === true && (decimalCents(item.price_min) == null
-        || decimalCents(item.price_max) == null || decimalCents(item.price_min) !== decimalCents(item.price_max)));
-      const handles = new Set(unresolved.map(item => item.handle));
-      for (const condition of handles.size ? conditions[store.id] : []) {
-        try { for (const item of await searchProducts(condition)) if (handles.has(item.handle)) collect(item); }
-        catch (error) { if (!offers.length) throw error; break; }
-        if (unresolved.every(item => offers.some(offer => offer.available && offer.url.startsWith(`${origin}/products/${item.handle}?`)
-          && Math.round(offer.price * 100) === decimalCents(item.price_min)))) break;
+    const collect = item => {
+      for (const variant of item.variants) {
+        if (Number.isSafeInteger(variant.id)) add(item, variant, decimalCents(variant.price));
       }
-      return offers;
-    }
-    for (const item of candidates.slice(0, 3)) {
-      const product = await json(origin, `/products/${encodeURIComponent(item.handle)}.js`, signal);
-      if (!matchesLink(product, card) || !/single/i.test(product.type || '') || /\b(lot|playset|bundle|booster|box)\b/i.test(product.title)) continue;
-      for (const variant of product.variants || []) {
-        if (!Number.isSafeInteger(variant.price) || variant.price < 0 || typeof variant.available !== 'boolean' || !Number.isSafeInteger(variant.id)) continue;
-        add(item, variant, variant.price);
+    };
+    const unresolved = [];
+    for (const item of candidates) {
+      if (!/singles?\b/i.test(item.type)) { unresolved.push(item); continue; }
+      collect(item);
+      const min = decimalCents(item.price_min), max = decimalCents(item.price_max);
+      if (min != null && min === max && typeof item.available === 'boolean') {
+        if (!item.variants.length) add(item, { available: item.available }, min);
+        if (!item.variants.length || item.variants.some(v => v.available === item.available && decimalCents(v.price) === min)) continue;
       }
+      if (min != null && max != null && min < max && typeof item.available === 'boolean') {
+        // The cheapest condition may be sold out. This is a range, not a quote.
+        ranges.push({ ...listing(item), currency: 'CAD', min: min / 100, max: max / 100 });
+        if (!item.available) continue;
+      }
+      if (min == null || !item.variants.some(v => v.available === true && decimalCents(v.price) === min)) unresolved.push(item);
     }
-    return offers;
+    if (offers.size || ranges.length) publish({ offers: [...offers.values()], ranges });
+
+    // Read every condition in one request when the search supplied a product ID.
+    // Verify that the detail response still belongs to this product and printing.
+    const probe = new Set();
+    for (const item of unresolved.slice(0, 3)) {
+      if (!Number.isSafeInteger(item.id) && conditions[store.id]) {
+        probe.add(item.handle);
+        continue;
+      }
+      const detail = await json(origin, '/products/' + item.handle + '.js', signal);
+      if ((item.id != null && item.id !== detail.id) || (detail.handle && detail.handle !== item.handle)
+        || !matchesLink(detail, card) || !/singles?\b/i.test(detail.type)) continue;
+      const confirmed = { ...detail, handle: item.handle };
+      const rows = detail.variants.filter(v => Number.isSafeInteger(v.id) && Number.isSafeInteger(v.price)
+        && v.price >= 0 && typeof v.available === 'boolean');
+      if (!rows.length) { probe.add(item.handle); continue; }
+      for (const variant of rows) add(confirmed, variant, variant.price);
+      const available = rows.some(v => v.available) || detail.available === true;
+      publish({ offers: [...offers.values()], listings: [{ ...listing(confirmed), available }] });
+    }
+
+    // Some search feeds omit product IDs or complete variant records. Ask those
+    // stores for individual conditions, restricted to the original handles.
+    for (const condition of probe.size ? conditions[store.id] || [] : []) {
+      const before = offers.size;
+      for (const item of await search(query + ' ' + condition)) {
+        if (probe.has(item.handle) && /singles?\b/i.test(item.type)) collect(item);
+      }
+      if (offers.size !== before) publish({ offers: [...offers.values()] });
+      if (unresolved.filter(item => probe.has(item.handle)).every(item => [...offers.values()].some(offer =>
+        offer.available && offer.url.startsWith(listing(item).url + '?') && Math.round(offer.price * 100) === decimalCents(item.price_min)))) break;
+    }
   }
   return async function prices(card, onUpdate) {
     const key = JSON.stringify(card);
@@ -159,23 +194,34 @@ function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now
     if (pending.has(key)) return pending.get(key).finally(() => listeners.get(key)?.delete(onUpdate));
     const task = (async () => {
       const signal = AbortSignal.timeout(25000);
-      const offers = [], listings = [], unavailable = [];
-      const snapshot = complete => ({ offers: [...offers].sort((a, b) => Number(b.available) - Number(a.available) || a.price - b.price),
-        listings: [...listings], unavailable: [...unavailable], partial: true, complete, checkedAt: new Date(now()).toISOString() });
-      const notify = () => {
-        const value = snapshot(false); latest.set(key, value);
+      const offers = new Map(), listings = new Map(), ranges = new Map();
+      const unavailable = [], checkedStores = [];
+      const snapshot = complete => ({
+        offers: [...offers.values()].sort((a, b) => Number(b.available) - Number(a.available)
+          || Number(a.matchLevel === 'edition') - Number(b.matchLevel === 'edition') || a.price - b.price),
+        listings: [...listings.values()], ranges: [...ranges.values()], unavailable: [...unavailable],
+        checkedStores: [...checkedStores], partial: true, complete, checkedAt: new Date(now()).toISOString()
+      });
+      const publish = change => {
+        for (const offer of change.offers || []) offers.set(offer.url, offer);
+        for (const range of change.ranges || []) ranges.set(range.url, range);
+        for (const item of change.listings || []) {
+          listings.set(item.url, item);
+          if (ranges.has(item.url)) ranges.set(item.url, { ...ranges.get(item.url), available: item.available });
+        }
+        const value = snapshot(false);
+        latest.set(key, value);
         for (const listener of listeners.get(key) || []) { try { listener(value); } catch { /* Disconnected subscriber. */ } }
       };
       await Promise.all(stores.filter(store => store.active && store.games.includes(card.game)).map(async store => {
-        try { await fromStore(store, card, signal, (quotes, products) => {
-          for (const offer of quotes) if (!offers.some(existing => existing.url === offer.url)) offers.push(offer);
-          for (const listing of products) if (!listings.some(existing => existing.url === listing.url)) listings.push(listing);
-          notify();
-        }); } catch { unavailable.push(store.id); notify(); }
+        try {
+          await fromStore(store, card, signal, publish);
+          checkedStores.push(store.id);
+        } catch { unavailable.push(store.id); }
       }));
       const value = snapshot(true);
       if (cache.size >= 300) cache.delete(cache.keys().next().value);
-      cache.set(key, { value, expires: now() + (offers.length ? 600000 : 60000) });
+      cache.set(key, { value, expires: now() + (offers.size && !unavailable.length ? 600000 : 60000) });
       return value;
     })().finally(() => { pending.delete(key); listeners.delete(key); latest.delete(key); });
     pending.set(key, task); return task;

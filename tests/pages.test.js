@@ -273,9 +273,10 @@ test('catalog failures expose a working retry and clear skeletons', async () => 
 });
 
 test('catalog and detail headline prices use the cheapest selected in-stock retailer, not the market reference', async () => {
-  const offer = { storeId: '401games', storeName: '401 Games', currency: 'CAD', available: true, price: 4.25, url: 'https://store.401games.ca/products/test-card', variant: 'NM' };
-  const storeOffers = [offer, { ...offer, storeId: 'cardbrawlers', storeName: 'Card Brawlers', price: 1.99, url: 'https://cardbrawlers.com/products/test-card' },
-    { ...offer, price: 0.25, available: false }, { ...offer, price: 0.01, currency: 'USD' }];
+  const offer = { storeId: '401games', storeName: '401 Games', currency: 'CAD', available: true, price: 4.25, url: 'https://store.401games.ca/products/test-card?variant=11', variant: 'NM' };
+  const storeOffers = [{ ...offer, price: 0.25, available: false, url: 'https://store.401games.ca/products/test-card?variant=22' },
+    offer, { ...offer, storeId: 'cardbrawlers', storeName: 'Card Brawlers', price: 1.99, url: 'https://cardbrawlers.com/products/test-card?variant=33' },
+    { ...offer, price: 0.01, currency: 'USD' }];
   const catalog = page('card.html', '?game=onepiece&set=OP-01', { storeOffers });
   const details = page('card-detail.html', '?game=onepiece&id=sets~OP01-001~OP01-001', { storeOffers });
   try {
@@ -283,6 +284,12 @@ test('catalog and detail headline prices use the cheapest selected in-stock reta
     await waitFor(() => details.dom.window.document.querySelector('.primary-price-panel > strong')?.textContent.includes('1.99'), 'detail store minimum');
     assert.match(catalog.dom.window.document.querySelector('.card-price').title, /Card Brawlers/);
     assert.match(details.dom.window.document.querySelector('.store-price-source').textContent, /Card Brawlers/);
+    assert.equal(details.dom.window.document.querySelector('.detail-store-item').href, storeOffers[2].url);
+    for (const view of [catalog, details]) {
+      const link = view.dom.window.document.querySelector('[data-store-id="401games"]');
+      assert.equal(link.href, offer.url, 'quote and product link identify the same in-stock variant');
+      assert.match(link.querySelector('.store-quote').textContent, /4\.25.*NM.*In stock/);
+    }
     const checkbox = catalog.dom.window.document.querySelector('#storeList input[value="cardbrawlers"]');
     checkbox.checked = false; checkbox.dispatchEvent(new catalog.dom.window.Event('change', { bubbles: true }));
     await waitFor(() => catalog.dom.window.document.querySelector('.card-price')?.textContent.includes('4.25'), 'minimum after store deselection');
@@ -409,7 +416,7 @@ test('Pokémon details offer Canadian store searches without representing conver
     const links = [...document.querySelectorAll('.detail-store-item')];
     assert.equal(links.length, JSON.parse(fs.readFileSync('data/stores.json', 'utf8')).filter(site => site.active && site.games.includes('pokemon') && site.searchUrlTemplate.pokemon).length);
     assert.match(document.querySelector('.detail-stores-section h3').textContent, /Canadian stores/);
-    assert.match(document.querySelector('.detail-stores-title-group p').textContent, /not a store quote/);
+    assert.match(document.querySelector('.detail-stores-title-group p').textContent, /Prices in CAD/);
     await waitFor(() => document.querySelector('.primary-price-panel > strong').textContent.includes('1.75'), 'retailer price');
     const target = new URL(links.find(link => link.dataset.storeId === 'facetoface').href);
     assert.equal(target.pathname, '/api/store-link');
@@ -489,14 +496,15 @@ test('Pokemon directory failures offer retry without loading mixed cards', async
   } finally { dom.window.close(); }
 });
 
-test('details label the available foil reference when regular and store prices are missing', async () => {
+test('details and printing comparisons only show real store quotes, even with a foil market value', async () => {
   const { dom, errors } = page('card-detail.html', '?id=second-print');
   try {
     const document = dom.window.document;
     await waitFor(() => document.querySelectorAll('.printing-price-row').length === 2, 'printing comparisons');
-    assert.match(document.querySelector('.primary-price-panel > strong').textContent, /General reference:.*11\.20.*foil/);
-    assert.match(document.querySelector('.variant-prices').textContent, /CAD/);
-    assert.match(document.querySelector('.variant-prices').textContent, /11\.20/);
+    await waitFor(() => document.querySelector('.primary-price-panel > strong').textContent === 'No offers found', 'store search complete');
+    assert.doesNotMatch(document.querySelector('.primary-price-panel').textContent, /General reference|11\.20|TCGplayer/);
+    assert.doesNotMatch(document.querySelector('.printing-prices').textContent, /General reference|11\.20/);
+    assert.match(document.querySelector('.printing-prices').textContent, /CAD.*2\.80/);
     assert.equal(document.querySelector('.primary-price-panel').nextElementSibling, document.querySelector('.detail-stores-section'));
     assert.equal(document.querySelector('.detail-stores-section h3').textContent, 'Store availability');
     assert.equal(document.querySelector('.detail-store-cta'), null);
@@ -509,14 +517,18 @@ test('details label the available foil reference when regular and store prices a
   } finally { dom.window.close(); }
 });
 
-test('exchange failures keep market estimates unavailable while CAD store prices remain usable', async () => {
-  const { dom, errors } = page('card-detail.html', '?id=first-print', { rateFailure: true });
+test('CAD offers link directly to the quoted product and do not depend on exchange rates', async () => {
+  const { dom, requests, errors } = page('card-detail.html', '?id=first-print', { rateFailure: true });
   try {
     const document = dom.window.document;
     await waitFor(() => document.querySelector('.primary-price-panel > strong')?.textContent.includes('2.80'), 'CAD retailer price without exchange rate');
-    assert.equal(document.querySelector('.exchange-rate-note').textContent, 'CAD conversion unavailable');
-    assert.equal(new URL(document.querySelector('.detail-store-item').href).pathname, '/api/store-link');
-    assert.ok(!document.querySelector('.variant-prices').textContent.includes('null'));
+    assert.equal(document.querySelector('.exchange-rate-note'), null);
+    assert.equal(new URL(document.querySelector('.detail-store-item').href).pathname, '/products/test-card');
+    const priceRequest = requests.find(url => url.startsWith('/api/store-price?') && url.includes('printingId=first-print'));
+    assert.equal(new URL(priceRequest, 'http://localhost').searchParams.get('setCode'), 'one');
+    assert.equal(new URL(document.querySelector('[data-store-id="silvergoblin"]').href).searchParams.get('setCode'), 'one');
+    assert.equal(document.querySelector('.variant-prices'), null);
+    assert.match(document.querySelector('.store-price-source').textContent, /401 Games.*In stock/);
     assert.deepEqual(errors, []);
   } finally { dom.window.close(); }
 });
@@ -810,15 +822,16 @@ test('expanded games render directories, exact printing details and no Magic leg
   }
 });
 
-test('missing store offers show clearly labeled Yu-Gi-Oh market references in the headline price', async () => {
+test('missing store offers never show general Yu-Gi-Oh market references in shopping views', async () => {
   const catalog = page('card.html', '?game=yugioh&set=Starter%20Deck%20Yugi', { ygoMissingPrintingPrice: true, lang: 'pt', storeOffers: [] });
   const details = page('card-detail.html', '?game=yugioh&id=46986414~SDY-006~Ultra%2520Rare', { ygoMissingPrintingPrice: true, lang: 'pt', storeOffers: [] });
   try {
     await waitFor(() => catalog.dom.window.document.querySelector('.card-price'), 'fallback catalog price');
     await waitFor(() => details.dom.window.document.querySelector('.primary-price-panel > strong'), 'fallback detail price');
     for (const text of [catalog.dom.window.document.querySelector('.card-price').textContent, details.dom.window.document.querySelector('.primary-price-panel > strong').textContent]) {
-      assert.match(text, /Referência geral:/);
+      assert.equal(text, 'Nenhuma oferta encontrada');
     }
+    assert.doesNotMatch(details.dom.window.document.getElementById('detailContainer').textContent, /Referência geral|General reference/);
     assert.deepEqual([...catalog.errors, ...details.errors], []);
   } finally { catalog.dom.window.close(); details.dom.window.close(); }
 });
