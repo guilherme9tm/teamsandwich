@@ -26,6 +26,16 @@ function matches(product, card) {
   return true;
 }
 
+function matchesLink(product, card) {
+  if (matches(product, card)) return true;
+  // Some MTG shops publish one edition listing without a collector number,
+  // e.g. "Lightning Bolt (M10)" with vendor "Magic 2010". Confirm both the
+  // complete name and edition; price matching still requires the printing.
+  return card.game === 'mtg' && !!card.set && normalize(product.vendor) === normalize(card.set)
+    && normalize(decode(product.title || '').replace(/\s*\([a-z][a-z0-9]{1,7}\)\s*$/i, '')) === normalize(card.name)
+    && matches(product, { ...card, number: '' });
+}
+
 function createStoreLinks({ fetchImpl = fetch, stores = directory, now = Date.now } = {}) {
   const cache = new Map(), pending = new Map(), cooldown = new Map();
   let queue = Promise.resolve();
@@ -33,17 +43,21 @@ function createStoreLinks({ fetchImpl = fetch, stores = directory, now = Date.no
     const store = stores.find(item => item.id === storeId && item.active && item.games.includes(card.game));
     const template = store?.searchUrlTemplate?.[card.game];
     if (!template) throw Object.assign(new Error('invalidQuery'), { status: 400 });
-    const fallback = template.replaceAll('{query}', encodeURIComponent([card.name, card.game === 'pokemon' ? card.set : '', card.number].filter(Boolean).join(' ')));
+    const fallback = template.replaceAll('{query}', encodeURIComponent([card.name, card.set, card.number].filter(Boolean).join(' ')));
     const origin = new URL(fallback).origin;
     const key = JSON.stringify([storeId, card]);
     if (cache.get(key)?.until > now()) return cache.get(key).value;
     if (pending.has(key)) return pending.get(key);
-    if (pending.size >= 40) return { url: fallback, direct: false };
+    if (pending.size >= 40) return { url: null, direct: false };
     const task = queue.then(async () => {
-      let result = { url: fallback, direct: false };
+      let result = { url: null, direct: false };
       try {
         if (cooldown.get(origin) > now()) return result;
-        const params = new URLSearchParams({ q: card.number || card.name, 'resources[type]': 'product', 'resources[limit]': '10', 'resources[options][fields]': 'title,tag' });
+        // Collector numbers repeat across sets and games. Include the name and
+        // edition so the ten predictive results contain the selected printing.
+        const identity = card.game === 'pokemon' && storeId === 'facetoface' && card.setCode && card.number
+          ? [card.name, `${card.setCode}-${card.number}`] : [card.name, card.set, card.number];
+        const params = new URLSearchParams({ q: identity.filter(Boolean).join(' '), 'resources[type]': 'product', 'resources[limit]': '10', 'resources[options][fields]': 'title,tag' });
         const url = shopify.has(storeId) ? `${origin}/search/suggest.json?${params}` : fallback;
         const response = await fetchImpl(url, { signal: AbortSignal.timeout(8000), redirect: 'error', headers: { Accept: shopify.has(storeId) ? 'application/json' : 'text/html' } });
         if (response.status === 429) cooldown.set(origin, now() + Math.max(60000, Number(response.headers.get('retry-after')) * 1000 || 0));
@@ -56,10 +70,12 @@ function createStoreLinks({ fetchImpl = fetch, stores = directory, now = Date.no
           url: decode(match[2]), title: decode(match[1].match(/\btitle=["']([^"']*)["']/i)?.[1]
             || match[3].match(/\balt=["']([^"']*)["']/i)?.[1] || match[3].replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim())
         }));
-        const candidates = products.filter(product => matches(product, card)).flatMap(product => {
+        const candidates = products.filter(product => matchesLink(product, card)).flatMap(product => {
           try {
+            if (!product.url && !/^[\w-]{1,240}$/.test(product.handle || '')) return [];
             const target = new URL(product.url || `/products/${product.handle}`, origin);
             if (target.origin !== origin || target.username || target.password
+              || /\/(?:search|suggest)(?:[/.]|$)/i.test(target.pathname)
               || !/(?:\/products?\/[^/]+|\/catalog\/[^?#]+|\/buy[^?#]+|\/[^/?]+\/\d+[^/?]*\.html)(?:[/?#]|$)/i.test(target.pathname)) return [];
             target.search = ''; target.hash = '';
             return [target.href];
@@ -69,7 +85,7 @@ function createStoreLinks({ fetchImpl = fetch, stores = directory, now = Date.no
         // Several listings can share the exact printed code and rarity (condition,
         // language or artwork); any matching listing still opens this card.
         if (unique.length === 1 || (card.number || !card.set) && unique.length) result = { url: unique[0], direct: true };
-      } catch { /* Keep the real store search when no unique product can be confirmed. */ }
+      } catch { /* An unavailable product must never become a store search link. */ }
       if (cache.size >= 300) cache.delete(cache.keys().next().value);
       cache.set(key, { value: result, until: now() + (result.direct ? 3600000 : 60000) });
       return result;

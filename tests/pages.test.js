@@ -410,6 +410,8 @@ test('Pokémon details offer Canadian store searches without representing conver
     assert.equal(target.pathname, '/api/store-link');
     assert.equal(target.searchParams.get('name'), 'Tangela');
     assert.equal(target.searchParams.get('set'), 'Twilight Masquerade');
+    assert.equal(target.searchParams.get('setCode'), 'sv06');
+    assert.equal(links.find(link => link.dataset.storeId === '401games').href, 'https://store.401games.ca/products/test-card');
     const build = dom.window.eval('storeSearchUrl');
     const site = dom.window.eval('sites.find(site => site.id === "silvergoblin")');
     const name = 'Mr. Mime & Friends + #1 /?';

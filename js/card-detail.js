@@ -282,6 +282,10 @@ function renderCardDetailView(card) {
     card._storePriceData = data;
     if (currentCardData?.id !== card.id || !container.isConnected) return;
     StorePrices.paintPrice(container.querySelector('.primary-price-panel > strong'), card);
+    container.querySelectorAll('[data-store-id]').forEach(link => {
+      const site = storesForGame(card.game).find(site => site.id === link.dataset.storeId);
+      if (site) link.href = storeCardUrl(site, card);
+    });
     const offer = StorePrices.best(card);
     const label = container.querySelector('.store-price-source');
     if (label) label.textContent = [I18N.t('lowestStorePrice'), offer?.storeName, offer?.variant].filter(Boolean).join(' · ');

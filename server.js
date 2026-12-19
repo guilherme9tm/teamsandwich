@@ -58,9 +58,23 @@ function createServer({ apiKey = process.env.TOPDECK_API_KEY, fetchImpl = fetch,
       if (request.method !== 'GET' && request.method !== 'HEAD') return json(response, 405, { error: 'methodNotAllowed' });
       if (url.pathname.startsWith('/api/pokemon/')) return json(response, 200, await pokemonData(url.pathname.slice('/api/pokemon'.length), url.search.slice(1)));
       if (url.pathname === '/api/store-link') {
-        const card = Object.fromEntries(['game', 'name', 'set', 'number', 'rarity'].map(key => [key, (url.searchParams.get(key) || '').trim()]));
+        const card = Object.fromEntries(['game', 'name', 'set', 'setCode', 'number', 'rarity'].map(key => [key, (url.searchParams.get(key) || '').trim()]));
+        if (card.setCode && !/^[A-Za-z0-9][A-Za-z0-9.-]{0,39}$/.test(card.setCode)) return json(response, 400, { error: 'invalidQuery' });
         if (!['mtg', 'pokemon', 'yugioh', 'onepiece'].includes(card.game) || !card.name || card.name.length > 200 || card.set.length > 160 || card.number.length > 40 || card.rarity.length > 100) return json(response, 400, { error: 'invalidQuery' });
         const result = await storeLinks(url.searchParams.get('store'), card);
+        if (!result.direct) {
+          const messages = {
+            pt: ['Carta indisponível nesta loja', 'Não foi possível confirmar a página desta edição na loja. Volte à carta e tente outra loja.'],
+            en: ['Card unavailable at this store', 'We could not confirm a product page for this printing. Return to the card and try another store.'],
+            fr: ['Carte indisponible dans cette boutique', 'La page de cette édition n’a pas pu être confirmée. Revenez à la carte et essayez une autre boutique.'],
+            es: ['Carta no disponible en esta tienda', 'No se pudo confirmar la página de esta edición. Vuelve a la carta y prueba otra tienda.'],
+            de: ['Karte in diesem Shop nicht verfügbar', 'Die Produktseite dieser Ausgabe konnte nicht bestätigt werden. Bitte versuche einen anderen Shop.']
+          };
+          const lang = Object.hasOwn(messages, url.searchParams.get('lang')) ? url.searchParams.get('lang') : 'en';
+          const [title, message] = messages[lang];
+          response.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+          return response.end(`<!doctype html><html lang="${lang}"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><body><main><h1>${title}</h1><p>${message}</p></main></body></html>`);
+        }
         response.writeHead(302, { Location: result.url, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
         return response.end();
       }
