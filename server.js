@@ -80,6 +80,7 @@ function createServer({ apiKey = process.env.TOPDECK_API_KEY, fetchImpl = fetch,
         return response.end(request.method === 'HEAD' ? undefined : data);
       }
       if (url.pathname === '/api/store-price') {
+        const collection = url.searchParams.get('collection') === '1';
         const card = Object.fromEntries(['game', 'name', 'set', 'setCode', 'number', 'rarity'].map(key => [key, (url.searchParams.get(key) || '').trim()]));
         if (card.setCode && !/^[A-Za-z0-9][A-Za-z0-9.-]{0,39}$/.test(card.setCode)) return json(response, 400, { error: 'invalidQuery' });
         if (!['mtg', 'pokemon', 'yugioh', 'onepiece'].includes(card.game) || !card.name || card.name.length > 200 || card.set.length > 160 || card.number.length > 40 || card.rarity.length > 100) return json(response, 400, { error: 'invalidQuery' });
@@ -103,12 +104,12 @@ function createServer({ apiKey = process.env.TOPDECK_API_KEY, fetchImpl = fetch,
               timer = setTimeout(() => { timer = null; publish(latest); }, 60);
             }
           };
-          try { publish(await storePrices(card, update)); }
+          try { publish(await storePrices(card, update, collection)); }
           catch { publish({ error: 'sourceUnavailable', complete: true }); }
           finally { clearTimeout(timer); }
           return response.end();
         }
-        return json(response, 200, await storePrices(card));
+        return json(response, 200, await storePrices(card, undefined, collection));
       }
       if (url.pathname === '/api/topdeck/tournaments') {
         const page = Math.max(1, Math.min(1000, Number.parseInt(url.searchParams.get('page'), 10) || 1));

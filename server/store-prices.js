@@ -1,5 +1,6 @@
 const directory = require('../data/stores.json');
 const { matches, matchesLink } = require('./store-links');
+const { createCollectionLookup } = require('./store-collections');
 const { priceStores, shopifyHeaders, searchTerms, searchPath, validHandle } = require('./store-search');
 const conditions = {
   '401games': ['NM', 'SP', 'LP', 'MP', 'HP', 'DMG'],
@@ -30,6 +31,7 @@ function inventory({ id, title, vendor, tags, handle, type, available, price_min
 function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now, rememberProducts = () => {} } = {}) {
   const cache = new Map(), pending = new Map(), cooldown = new Map(), pools = new Map(), currencies = new Map(), responses = new Map(), downloads = new Map();
   const listeners = new Map(), latest = new Map();
+  const collectionLookup = createCollectionLookup(now);
   function checkCooldown(origin) {
     const paused = cooldown.get(origin);
     if (paused?.until > now()) throw new Error(paused.reason);
@@ -84,6 +86,10 @@ function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now
       if (path.startsWith('/search/') && !Array.isArray(products)) throw new Error('invalidResponse');
       // Read only the currency set by this response. Never store session cookies.
       const currency = response.headers.getSetCookie?.().map(cookie => /^cart_currency=([A-Z]{3})(?:;|$)/.exec(cookie)?.[1]).find(Boolean);
+      if (path.startsWith('/collections/')) {
+        if (!Array.isArray(raw.products) || raw.products.length > 250) throw new Error('invalidResponse');
+        return { products: raw.products, currency };
+      }
       const data = path.startsWith('/search/') ? { products: products.filter(Boolean).map(inventory), currency }
         : { product: inventory(raw), currency };
       if (responses.size >= 1200) responses.delete(responses.keys().next().value);
@@ -95,7 +101,7 @@ function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now
     downloads.set(key, download);
     return download;
   }
-  async function fromStore(store, card, signal, publish) {
+  async function fromStore(store, card, signal, publish, collection) {
     if (card.number && /^\d+[a-z]?$/i.test(card.number) && !card.set) return [];
     const { origin } = store;
     const confirmCAD = async currency => {
@@ -118,9 +124,19 @@ function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now
       return { candidates, currency };
     };
     let candidates = [], query, currency;
-    for (query of searchTerms(store.id, card)) {
-      ({ candidates, currency } = await search(query));
-      if (candidates.length) break;
+    if (collection) {
+      candidates = await collectionLookup(store, card, async path => {
+        const page = await json(origin, path, signal);
+        await confirmCAD(page.currency);
+        return page.products;
+      });
+    }
+    const fromCollection = !!candidates.length;
+    if (!fromCollection) {
+      for (query of searchTerms(store.id, card)) {
+        ({ candidates, currency } = await search(query));
+        if (candidates.length) break;
+      }
     }
     if (!candidates.length) return;
     const rank = item => (item.available === true ? 0 : 2) + (matches(item, card) ? 0 : 1);
@@ -132,7 +148,7 @@ function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now
       available: typeof item.available === 'boolean' ? item.available : null
     });
     publish({ listings: candidates.map(listing) });
-    await confirmCAD(currency);
+    if (!fromCollection) await confirmCAD(currency);
 
     const offers = new Map(), ranges = [];
     function add(item, variant, cents) {
@@ -142,7 +158,7 @@ function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now
       const url = product.url + (variant.id == null ? '' : '?variant=' + variant.id);
       offers.set(url, { ...product, game: card.game, name: card.name, set: card.set, number: card.number,
         currency: 'CAD', price: cents / 100, available: variant.available, variant: variant.title || null,
-        url, checkedAt: new Date(now()).toISOString() });
+        url, checkedAt: item.checkedAt || new Date(now()).toISOString() });
     }
     const collect = item => {
       for (const variant of item.variants) {
@@ -153,6 +169,7 @@ function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now
     for (const item of candidates) {
       if (!/singles?\b/i.test(item.type)) { unresolved.push(item); continue; }
       collect(item);
+      if (fromCollection) continue;
       const min = decimalCents(item.price_min), max = decimalCents(item.price_max);
       if (min != null && min === max && typeof item.available === 'boolean') {
         if (!item.variants.length) add(item, { available: item.available }, min);
@@ -202,7 +219,7 @@ function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now
         offer.available && offer.url.startsWith(listing(item).url + '?') && Math.round(offer.price * 100) === decimalCents(item.price_min)))) break;
     }
   }
-  return async function prices(card, onUpdate) {
+  return async function prices(card, onUpdate, collection = false) {
     const key = JSON.stringify(card);
     if (cache.get(key)?.expires > now()) {
       onUpdate?.(cache.get(key).value);
@@ -240,7 +257,7 @@ function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now
       const eligible = stores.filter(store => store.active && store.games.includes(card.game));
       await Promise.all(eligible.map(async store => {
         try {
-          await fromStore(store, card, signal, publish);
+          await fromStore(store, card, signal, publish, collection);
           checkedStores.push(store.id);
         } catch (error) {
           unavailable.push(store.id);
@@ -250,6 +267,8 @@ function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now
         }
       }));
       const value = snapshot(true);
+      // Do not extend the age of a previously downloaded collection on reuse.
+      for (const offer of value.offers) if (offer.checkedAt < value.checkedAt) value.checkedAt = offer.checkedAt;
       if (!checkedStores.length && !listings.size && unavailable.length) {
         // A transient outage is shared by origin. Never pin a failed card for a
         // full minute after the store is reachable again.
@@ -260,7 +279,8 @@ function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now
         return value;
       }
       if (cache.size >= 300) cache.delete(cache.keys().next().value);
-      cache.set(key, { value, expires: now() + (offers.size && !unavailable.length ? 600000 : 60000) });
+      const expires = Math.min(Date.parse(value.checkedAt) + 600000, now() + (offers.size && !unavailable.length ? 600000 : 60000));
+      cache.set(key, { value, expires });
       return value;
     })().finally(() => { pending.delete(key); listeners.delete(key); latest.delete(key); });
     pending.set(key, task); return task;

@@ -37,6 +37,7 @@ const StorePrices = (() => {
     if (!request.promise) {
       const params = new URLSearchParams({ game: card.game, name: card.name, set: card.collection?.name || card.collection?.id || '',
         setCode: setCode(card), number: card.number ?? '', rarity: card.rarity || '', printingId: card.id, stream: '1' });
+      if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('set')) params.set('collection', '1');
       request.promise = new Promise(resolve => {
         let retried = false;
         const attempt = async () => {
