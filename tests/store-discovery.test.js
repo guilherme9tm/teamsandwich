@@ -9,6 +9,72 @@ const pikachu = { game: 'pokemon', name: 'Pikachu', set: '151', setCode: 'sv03.5
 const product = { id: 123, title: 'Pikachu - 025/165 - Common', type: 'Pokemon Singles',
   vendor: 'Scarlet & Violet: 151', handle: 'pikachu-025', available: true, price_min: '0.49', price_max: '0.75' };
 
+function inCurrency(response, currency) {
+  response.headers.append('Set-Cookie', 'session=ignored; HttpOnly');
+  response.headers.append('Set-Cookie', 'cart_currency=' + currency + '; Path=/; SameSite=Lax');
+  return response;
+}
+
+test('retailer currency on the search and product responses removes the cart dependency', async () => {
+  const calls = [];
+  const prices = createStorePrices({ stores: [store('houseofcards')], fetchImpl: async (url, init) => {
+    const { pathname, searchParams } = new URL(url);
+    calls.push([pathname, init.headers.Cookie]);
+    if (searchParams.has('country') || searchParams.has('currency')) return new Response('', { status: 302 });
+    if (pathname === '/cart.js') return new Response('', { status: 403 });
+    return inCurrency(pathname.startsWith('/search/') ? results([product]) : Response.json({
+      ...product, variants: [{ id: 456, price: 60, available: true }]
+    }), 'CAD');
+  } });
+  const data = await prices(pikachu);
+  assert.equal(data.offers[0].price, 0.60);
+  assert.deepEqual(calls, [['/search/suggest.json', 'localization=CA'], ['/products/pikachu-025.js', 'localization=CA']]);
+  assert.equal(JSON.stringify(data).includes('session='), false);
+});
+
+test('a detail response in a different currency cannot contribute a CAD variant', async () => {
+  const prices = createStorePrices({ stores: [store('houseofcards')], fetchImpl: async url =>
+    url.includes('/search/') ? inCurrency(results([product]), 'CAD') : inCurrency(Response.json({
+      ...product, variants: [{ id: 1, price: 45, available: true }]
+    }), 'USD') });
+  const data = await prices(pikachu);
+  assert.deepEqual(data.offers, []);
+  assert.equal(data.ranges[0].currency, 'CAD');
+  assert.equal(data.unavailableReasons.houseofcards, 'currencyMismatch');
+});
+
+test('a temporary failure expires with the store cooldown and never becomes a cached empty card', async () => {
+  let time = 5000;
+  let calls = 0;
+  const prices = createStorePrices({ stores: [store('401games')], now: () => time, fetchImpl: async () => {
+    calls++;
+    if (calls === 1) return new Response('', { status: 503 });
+    return inCurrency(results([{ ...product, price_max: product.price_min }]), 'CAD');
+  } });
+  const failed = await prices(pikachu);
+  assert.equal(failed.unavailableReasons['401games'], 'storeServerError');
+  assert.equal(failed.retryAfterMs, 15000);
+  time += 5000;
+  const paused = await prices(pikachu);
+  assert.equal(paused.unavailableReasons['401games'], 'storeServerError');
+  assert.equal(paused.retryAfterMs, 10000);
+  assert.equal(calls, 1);
+  time += 10000;
+  assert.equal((await prices(pikachu)).offers[0].price, 0.49);
+  assert.equal(calls, 2);
+});
+
+test('HTTP 429 retains Retry-After without retrying the store early', async () => {
+  let calls = 0;
+  const prices = createStorePrices({ stores: [store('401games')], now: () => 5000, fetchImpl: async () => {
+    calls++;
+    return new Response('', { status: 429, headers: { 'Retry-After': '37' } });
+  } });
+  assert.equal((await prices(pikachu)).retryAfterMs, 37000);
+  assert.equal((await prices(pikachu)).unavailableReasons['401games'], 'rateLimited');
+  assert.equal(calls, 1);
+});
+
 test('one detail request resolves all conditions and links to the variant actually in stock', async () => {
   const calls = [], updates = [];
   const prices = createStorePrices({ stores: [store('401games')], fetchImpl: async url => {
@@ -28,14 +94,14 @@ test('one detail request resolves all conditions and links to the variant actual
   assert.deepEqual(data.offers.filter(row => row.available).map(row => [row.price, row.variant, row.url]),
     [[0.60, 'SP', store('401games').origin + '/products/pikachu-025?variant=2']]);
   await prices(pikachu);
-  assert.deepEqual(calls, ['/cart.js', '/search/suggest.json', '/products/pikachu-025.js']);
+  assert.deepEqual(calls, ['/search/suggest.json', '/cart.js', '/products/pikachu-025.js']);
 });
 
 test('a server outside Canada requests the same Canadian market for search, price, currency and links', async () => {
   const requests = [];
-  const options = { stores: [store('houseofcards')], fetchImpl: async url => {
+  const options = { stores: [store('houseofcards')], fetchImpl: async (url, { headers }) => {
     const { pathname: path, searchParams } = new URL(url);
-    const ca = searchParams.get('country') === 'CA' && searchParams.get('currency') === 'CAD';
+    const ca = headers.Cookie === 'localization=CA' && !searchParams.has('country') && !searchParams.has('currency');
     requests.push([path, ca]);
     if (path === '/cart.js') return Response.json({ currency: ca ? 'CAD' : 'USD' });
     if (path === '/search/suggest.json') return results(ca ? [product] : []);
@@ -45,7 +111,7 @@ test('a server outside Canada requests the same Canadian market for search, pric
   assert.equal(data.offers[0].price, 0.60);
   assert.equal(data.offers[0].currency, 'CAD');
   assert.equal((await createStoreLinks(options)('houseofcards', pikachu)).direct, true);
-  assert.deepEqual(requests, [['/cart.js', true], ['/search/suggest.json', true],
+  assert.deepEqual(requests, [['/search/suggest.json', true], ['/cart.js', true],
     ['/products/pikachu-025.js', true], ['/search/suggest.json', true]]);
 });
 
@@ -104,7 +170,7 @@ test('sold-out ranges, absent products and failed inventory checks remain distin
     return new Response('', { status: 429, headers: { 'Retry-After': '10' } });
   } });
   const data = await prices(pikachu);
-  assert.deepEqual(calls, [store('401games').origin + '/products/pikachu-025.js?country=CA&currency=CAD']);
+  assert.deepEqual(calls, [store('401games').origin + '/products/pikachu-025.js']);
   assert.deepEqual(data.checkedStores.sort(), ['deckoutgaming', 'houseofcards']);
   assert.deepEqual(data.unavailable, ['401games']);
   assert.equal(data.ranges.find(row => row.storeId === 'houseofcards').available, false);

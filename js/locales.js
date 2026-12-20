@@ -48,6 +48,7 @@
     noStoreOffers: ['No offers found', 'Nenhuma oferta encontrada', 'Sin ofertas', 'Aucune offre trouvée', 'Keine Angebote gefunden'],
     chooseStores: ['Select stores', 'Selecione lojas', 'Selecciona tiendas', 'Sélectionnez des boutiques', 'Shops auswählen'],
     storeCheckFailed: ['Store check failed', 'Falha na consulta', 'Error de consulta', 'Échec de la vérification', 'Abfrage fehlgeschlagen'],
+    retryingStorePrices: ['Retrying stores…', 'Tentando novamente…', 'Reintentando…', 'Nouvelle tentative…', 'Erneute Abfrage…'],
     storeCheckIncomplete: ['Some stores did not respond', 'Algumas lojas não responderam', 'Algunas tiendas no respondieron', 'Certaines boutiques n’ont pas répondu', 'Einige Shops haben nicht geantwortet'],
     storePriceRange: ['Price range', 'Faixa de preço', 'Rango de precios', 'Fourchette de prix', 'Preisspanne'],
     checkStorePrice: ['Check price at store', 'Ver preço na loja', 'Ver precio en tienda', 'Voir le prix en boutique', 'Preis im Shop prüfen'],

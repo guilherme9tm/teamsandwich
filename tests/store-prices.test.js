@@ -154,7 +154,7 @@ test('a new page ignores stale responses and a rerender reuses pending page look
   assert.equal(page.scheduled.length, 1);
 });
 
-test('the server overlaps slow store responses within a three-request limit and shares currency discovery', async () => {
+test('the server overlaps at most three slow searches and skips currency discovery for empty results', async () => {
   let carts = 0, active = 0, maximum = 0;
   const release = [];
   const prices = createStorePrices({ stores, fetchImpl: async url => {
@@ -170,12 +170,13 @@ test('the server overlaps slow store responses within a three-request limit and 
     assert.equal(release.length, 3);
   }
   await waitForThree();
-  assert.equal(carts, 1); assert.equal(active, 3);
+  assert.equal(carts, 0); assert.equal(active, 3);
   release.splice(0).forEach(resolve => resolve());
   await waitForThree();
   release.splice(0).forEach(resolve => resolve());
   await Promise.all(jobs);
   assert.equal(maximum, 3);
+  assert.equal(carts, 0);
 });
 
 test('Shopify predictive variants supply real decimal CAD quotes without requesting the throttled product endpoint', async () => {

@@ -1,6 +1,6 @@
 const directory = require('../data/stores.json');
 const { matches, matchesLink } = require('./store-links');
-const { priceStores, shopifyUrl, searchTerms, searchPath, validHandle } = require('./store-search');
+const { priceStores, shopifyHeaders, searchTerms, searchPath, validHandle } = require('./store-search');
 const conditions = {
   '401games': ['NM', 'SP', 'LP', 'MP', 'HP', 'DMG'],
   facetoface: ['NM', 'PL', 'HP', 'DMG'],
@@ -30,47 +30,64 @@ function inventory({ id, title, vendor, tags, handle, type, available, price_min
 function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now, rememberProducts = () => {} } = {}) {
   const cache = new Map(), pending = new Map(), cooldown = new Map(), pools = new Map(), currencies = new Map(), responses = new Map(), downloads = new Map();
   const listeners = new Map(), latest = new Map();
+  function checkCooldown(origin) {
+    const paused = cooldown.get(origin);
+    if (paused?.until > now()) throw new Error(paused.reason);
+  }
+  function pause(origin, reason, delay) {
+    const until = now() + delay;
+    if (!(cooldown.get(origin)?.until >= until)) cooldown.set(origin, { reason, until });
+    throw new Error(reason);
+  }
   async function json(origin, path, signal) {
     const key = origin + path;
     if (responses.get(key)?.expires > now()) return responses.get(key).data;
     if (downloads.has(key)) return downloads.get(key);
-    if (cooldown.get(origin) > now()) throw new Error('rateLimited');
+    checkCooldown(origin);
     if (!pools.has(origin)) pools.set(origin, { lanes: Array.from({ length: 3 }, () => Promise.resolve()), next: 0, start: Promise.resolve() });
     const pool = pools.get(origin), lane = pool.next++ % pool.lanes.length;
     const job = pool.lanes[lane].then(async () => {
       if (responses.get(key)?.expires > now()) return responses.get(key).data;
-      if (cooldown.get(origin) > now() || signal?.aborted) throw new Error('sourceUnavailable');
+      checkCooldown(origin);
+      if (signal?.aborted) throw new Error('requestTimeout');
       // Overlap slow responses, while keeping starts paced and at most three
       // requests active per shop. Shared requests (e.g. cart.js) download once.
       const turn = pool.start;
-      pool.start = turn.then(() => new Promise(resolve => setTimeout(resolve, 150)));
+      pool.start = turn.then(() => new Promise(resolve => setTimeout(resolve, 500)));
       await turn;
       if (signal?.aborted) throw new Error('requestTimeout');
-      if ((cooldown.get(origin) || 0) > now()) throw new Error('rateLimited');
+      checkCooldown(origin);
       const timeout = AbortSignal.timeout(8000);
       let response;
       try {
-        response = await fetchImpl(shopifyUrl(origin, path), { headers: { Accept: 'application/json' },
-          redirect: 'error', signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
-      } catch (error) {
-        if (!signal?.aborted && path !== '/cart.js') cooldown.set(origin, now() + 15000);
-        throw error;
+        response = await fetchImpl(origin + path, { headers: shopifyHeaders,
+          redirect: 'manual', signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
+      } catch {
+        if (signal?.aborted || timeout.aborted) throw new Error('requestTimeout');
+        pause(origin, 'networkError', 15000);
       }
       if (response.status === 429) {
         const header = response.headers.get('retry-after');
-        cooldown.set(origin, now() + Math.max(1000, Number(header) * 1000 || Date.parse(header) - now() || 60000));
+        const delay = /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - now();
+        pause(origin, 'rateLimited', Number.isFinite(delay) ? Math.max(1000, delay) : 60000);
       }
-      else if (path !== '/cart.js' && (response.status === 403 || response.status >= 500)) cooldown.set(origin, now() + 15000);
+      if (response.status >= 300 && response.status < 400) throw new Error('storeRedirect');
+      if (response.status === 403) pause(origin, 'storeForbidden', 30000);
+      if (response.status >= 500) pause(origin, 'storeServerError', 15000);
       // Shopify .js Ajax responses are JSON served as text/javascript on some
       // shops. Parse as JSON only; never execute script or consume HTML.
-      if (!response.ok || !/^(?:application\/json|(?:text|application)\/javascript)/i.test(response.headers.get('content-type') || '')) throw new Error('sourceUnavailable');
+      if (!response.ok) throw new Error('sourceUnavailable');
+      if (!/^(?:application\/json|(?:text|application)\/javascript)/i.test(response.headers.get('content-type') || '')) throw new Error('invalidResponse');
       const raw = await response.json();
       if (path === '/cart.js') return { currency: raw.currency };
       const products = raw.resources?.results?.products;
       if (path.startsWith('/search/') && !Array.isArray(products)) throw new Error('invalidResponse');
-      const data = path.startsWith('/search/') ? products.filter(Boolean).map(inventory) : inventory(raw);
+      // Read only the currency set by this response. Never store session cookies.
+      const currency = response.headers.getSetCookie?.().map(cookie => /^cart_currency=([A-Z]{3})(?:;|$)/.exec(cookie)?.[1]).find(Boolean);
+      const data = path.startsWith('/search/') ? { products: products.filter(Boolean).map(inventory), currency }
+        : { product: inventory(raw), currency };
       if (responses.size >= 1200) responses.delete(responses.keys().next().value);
-      responses.set(key, { data, expires: now() + (data.length === 0 ? 60000 : 600000) });
+      responses.set(key, { data, expires: now() + (data.products?.length === 0 ? 60000 : 600000) });
       return data;
     });
     pool.lanes[lane] = job.catch(() => {});
@@ -81,25 +98,28 @@ function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now
   async function fromStore(store, card, signal, publish) {
     if (card.number && /^\d+[a-z]?$/i.test(card.number) && !card.set) return [];
     const { origin } = store;
-    const currency = (async () => {
-      let cart = currencies.get(origin);
-      if (!cart || cart.expires < now()) {
-        cart = { ...(await json(origin, '/cart.js', signal)), expires: now() + 3600000 };
-        currencies.set(origin, cart);
+    const confirmCAD = async currency => {
+      if (!currency) {
+        let cart = currencies.get(origin);
+        if (!cart || cart.expires <= now()) {
+          const result = await json(origin, '/cart.js', signal);
+          cart = { currency: result.currency, expires: now() + (result.currency === 'CAD' ? 3600000 : 60000) };
+          currencies.set(origin, cart);
+        }
+        currency = cart.currency;
       }
-      return cart;
-    })().catch(() => {
-      currencies.set(origin, { unavailable: true, expires: now() + 15000 });
-      return null;
-    });
-    const search = async query => {
-      const products = await json(origin, searchPath(query), signal);
-      return products.filter(item => validHandle(item.handle) && matchesLink(item, card)
-        && (!item.type || /singles?\b/i.test(item.type)));
+      if (!currency) throw new Error('currencyUnavailable');
+      if (currency !== 'CAD') throw new Error('currencyMismatch');
     };
-    let candidates = [], query;
+    const search = async query => {
+      const { products, currency } = await json(origin, searchPath(query), signal);
+      const candidates = products.filter(item => validHandle(item.handle) && matchesLink(item, card)
+        && (!item.type || /singles?\b/i.test(item.type)));
+      return { candidates, currency };
+    };
+    let candidates = [], query, currency;
     for (query of searchTerms(store.id, card)) {
-      candidates = await search(query);
+      ({ candidates, currency } = await search(query));
       if (candidates.length) break;
     }
     if (!candidates.length) return;
@@ -112,9 +132,7 @@ function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now
       available: typeof item.available === 'boolean' ? item.available : null
     });
     publish({ listings: candidates.map(listing) });
-    const cart = await currency;
-    if (!cart?.currency) throw new Error('currencyUnavailable');
-    if (cart.currency !== 'CAD') throw new Error('currencyMismatch');
+    await confirmCAD(currency);
 
     const offers = new Map(), ranges = [];
     function add(item, variant, cents) {
@@ -157,7 +175,8 @@ function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now
         probe.add(item.handle);
         continue;
       }
-      const detail = await json(origin, '/products/' + item.handle + '.js', signal);
+      const { product: detail, currency: detailCurrency } = await json(origin, '/products/' + item.handle + '.js', signal);
+      await confirmCAD(detailCurrency);
       if ((item.id != null && item.id !== detail.id) || (detail.handle && detail.handle !== item.handle)
         || !matchesLink(detail, card) || !/singles?\b/i.test(detail.type)) continue;
       const confirmed = { ...detail, handle: item.handle };
@@ -173,7 +192,9 @@ function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now
     // stores for individual conditions, restricted to the original handles.
     for (const condition of probe.size ? conditions[store.id] || [] : []) {
       const before = offers.size;
-      for (const item of await search(query + ' ' + condition)) {
+      const result = await search(query + ' ' + condition);
+      if (result.candidates.length) await confirmCAD(result.currency);
+      for (const item of result.candidates) {
         if (probe.has(item.handle) && /singles?\b/i.test(item.type)) collect(item);
       }
       if (offers.size !== before) publish({ offers: [...offers.values()] });
@@ -216,17 +237,28 @@ function createStorePrices({ fetchImpl = fetch, stores = sources, now = Date.now
         latest.set(key, value);
         for (const listener of listeners.get(key) || []) { try { listener(value); } catch { /* Disconnected subscriber. */ } }
       };
-      await Promise.all(stores.filter(store => store.active && store.games.includes(card.game)).map(async store => {
+      const eligible = stores.filter(store => store.active && store.games.includes(card.game));
+      await Promise.all(eligible.map(async store => {
         try {
           await fromStore(store, card, signal, publish);
           checkedStores.push(store.id);
         } catch (error) {
           unavailable.push(store.id);
-          unavailableReasons[store.id] = ['currencyMismatch', 'currencyUnavailable', 'rateLimited', 'invalidResponse'].includes(error.message)
+          unavailableReasons[store.id] = ['currencyMismatch', 'currencyUnavailable', 'rateLimited', 'invalidResponse',
+            'requestTimeout', 'storeForbidden', 'storeRedirect', 'networkError', 'storeServerError'].includes(error?.message)
             ? error.message : 'sourceUnavailable';
         }
       }));
       const value = snapshot(true);
+      if (!checkedStores.length && !listings.size && unavailable.length) {
+        // A transient outage is shared by origin. Never pin a failed card for a
+        // full minute after the store is reachable again.
+        const delays = eligible.map(store => cooldown.get(store.origin)?.until - now()).filter(ms => ms > 0);
+        if (delays.length || Object.values(unavailableReasons).includes('requestTimeout')) {
+          value.retryAfterMs = delays.length ? Math.max(1000, Math.min(...delays)) : 5000;
+        }
+        return value;
+      }
       if (cache.size >= 300) cache.delete(cache.keys().next().value);
       cache.set(key, { value, expires: now() + (offers.size && !unavailable.length ? 600000 : 60000) });
       return value;

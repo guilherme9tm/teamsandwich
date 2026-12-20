@@ -1,11 +1,18 @@
 const StorePrices = (() => {
   const cache = new Map(), pending = new Map(), queue = [];
-  const storageKey = 'storePrices.v5';
+  const storageKey = 'storePrices.v6';
+  function failedCheck(value) {
+    return !!value?.unavailable?.length && !value.checkedStores?.length && !value.listings?.length
+      && !value.offers?.length && !value.ranges?.length;
+  }
+  function reusable(value) {
+    return value && !value.interrupted && value.complete !== false && !failedCheck(value);
+  }
   if (typeof AppStorage !== 'undefined') {
     const saved = AppStorage.session.readJSON(storageKey, []);
     if (Array.isArray(saved)) for (const entry of saved.slice(-300)) {
       if (Array.isArray(entry) && typeof entry[0] === 'string' && entry[1]?.expires > Date.now()
-        && entry[1].value?.complete !== false && Array.isArray(entry[1].value?.offers)) cache.set(entry[0], entry[1]);
+        && reusable(entry[1].value) && Array.isArray(entry[1].value.offers)) cache.set(entry[0], entry[1]);
     }
   }
   let active = 0, backendUnavailableUntil = 0;
@@ -31,13 +38,17 @@ const StorePrices = (() => {
       const params = new URLSearchParams({ game: card.game, name: card.name, set: card.collection?.name || card.collection?.id || '',
         setCode: setCode(card), number: card.number ?? '', rarity: card.rarity || '', printingId: card.id, stream: '1' });
       request.promise = new Promise(resolve => {
-        queue.push(async () => {
+        let retried = false;
+        const attempt = async () => {
           if (Date.now() < backendUnavailableUntil || ![...request.visible].some(visible => visible())) { resolve(null); return; }
           let value = null;
           const publish = data => {
             if (!Array.isArray(data?.offers)) return;
-            request.latest = value = data;
-            for (const listener of request.subscribers) { try { listener(data); } catch { /* Detached view. */ } }
+            value = data;
+            const retry = !retried && data.complete === true && failedCheck(data)
+              && Number.isFinite(data.retryAfterMs) && data.retryAfterMs > 0 && data.retryAfterMs <= 120000;
+            request.latest = retry ? { ...data, complete: false, retrying: true } : data;
+            for (const listener of request.subscribers) { try { listener(request.latest); } catch { /* Detached view. */ } }
           };
           try {
             const response = await fetch(`/api/store-price?${params}`, { signal: AbortSignal.timeout(60000) });
@@ -58,18 +69,27 @@ const StorePrices = (() => {
               } else publish(await response.json());
             }
           } catch { /* Keep any confirmed offers received before a disconnect. */ }
+          if (!retried && request.latest?.retrying) {
+            // Share the wait across subscribers. Other cards can use this slot
+            // immediately, and the queued retry checks visibility again.
+            retried = true;
+            setTimeout(() => { queue.push(attempt); pump(); }, Math.ceil(value.retryAfterMs));
+            return;
+          }
           if (value?.complete === false) value = { ...value, complete: true, interrupted: true };
           if (cache.size >= 300) cache.delete(cache.keys().next().value);
           // A replayed server result must not gain a fresh ten minutes on every navigation.
           const checkedAt = Date.parse(value?.checkedAt);
           const ttl = value?.interrupted || !value ? 15000 : value.unavailable?.length || !value.offers.length ? 60000 : 600000;
-          const expires = (Number.isFinite(checkedAt) ? Math.min(checkedAt, Date.now()) : Date.now()) + ttl;
+          const expires = failedCheck(value) ? Date.now() + Math.max(15000, Number(value.retryAfterMs) || 0)
+            : (Number.isFinite(checkedAt) ? Math.min(checkedAt, Date.now()) : Date.now()) + ttl;
           cache.set(id, { value, expires });
-          if (value && !value.interrupted && typeof AppStorage !== 'undefined') {
-            AppStorage.session.setItem(storageKey, JSON.stringify([...cache].filter(([, hit]) => hit.value && !hit.value.interrupted && hit.expires > Date.now())));
+          if (reusable(value) && typeof AppStorage !== 'undefined') {
+            AppStorage.session.setItem(storageKey, JSON.stringify([...cache].filter(([, hit]) => reusable(hit.value) && hit.expires > Date.now())));
           }
           resolve(value);
-        });
+        };
+        queue.push(attempt);
       }).finally(() => pending.delete(id));
       pending.set(id, request); pump();
     }
@@ -119,6 +139,7 @@ const StorePrices = (() => {
   function display(card) {
     const current = data(card), selected = getSelected(false);
     if (!selected.length) return { price: null, kind: 'empty', text: I18N.t('chooseStores') };
+    if (current?.retrying) return { price: null, kind: 'loading', text: I18N.t('retryingStorePrices') };
     const item = preferred(current, selected);
     const loading = current?.complete === false || card._storePriceData === undefined && !current;
     if (item && (item.available !== false || !loading)) return describe(item, loading);
@@ -166,12 +187,12 @@ const StorePrices = (() => {
       let label = link.querySelector('.store-quote');
       if (!label) { label = document.createElement('small'); label.className = 'store-quote'; link.append(label); }
       const text = row ? [row.text, row.price && item.variant, (row.price || row.kind === 'range') && item.available && row.status]
-        .filter(Boolean).join(' · ') : I18N.t(failed ? 'storeCheckFailed' : 'noStoreOffers');
+        .filter(Boolean).join(' · ') : I18N.t(current.retrying ? 'retryingStorePrices' : failed ? 'storeCheckFailed' : 'noStoreOffers');
       if (label.textContent !== text) {
         label.textContent = text;
         link.setAttribute('aria-label', [link.title, text].join(' · '));
       }
-      const kind = row?.kind || (failed ? 'error' : 'empty');
+      const kind = row?.kind || (current.retrying ? 'loading' : failed ? 'error' : 'empty');
       if (link.dataset.priceKind !== kind) link.dataset.priceKind = kind;
       if (item && link.classList.contains('detail-store-item')) ranked.push({ link, item });
     }
