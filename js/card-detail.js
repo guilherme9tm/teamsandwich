@@ -1,6 +1,5 @@
 
 let currentCardData = null;
-let currentFrenchCardData = null;
 let currentFaceIndex = 0;
 
 function goBackOrHome() {
@@ -32,25 +31,6 @@ function formatManaCost(manaCost) {
   return escapeHTML(manaCost).replace(/\{[^}]+\}/g, match => formatManaSymbol(match));
 }
 
-let frenchRequest = null;
-let frenchLoaded = false;
-
-async function loadFrenchDetails() {
-  if (!currentCardData || currentCardData.metadata?.cardLanguage !== 'fr' || frenchLoaded) return;
-  if (frenchRequest) return frenchRequest;
-  frenchRequest = (async () => {
-    try {
-      const localized = await CardData.provider().localized(currentCardData, 'fr');
-      currentFrenchCardData = localized ? CardData.toView(localized) : null;
-      frenchLoaded = true;
-      if (I18N.current === 'fr') renderCardDetailView(currentCardData);
-    } catch (error) {
-      // The primary card remains usable when translation is unavailable.
-    } finally { frenchRequest = null; }
-  })();
-  return frenchRequest;
-}
-
 async function loadCardDetails() {
   const params = new URLSearchParams(window.location.search);
   const container = document.getElementById('detailContainer');
@@ -67,6 +47,8 @@ async function loadCardDetails() {
       result = await provider.get(params.get('id'));
     } else result = await provider.named(params.get('name'));
     currentCardData = CardData.toView(result);
+    const finish = params.get('finish');
+    if (['normal', 'foil', 'etched', 'reverse-holo', 'holo'].includes(finish)) currentCardData.finish = finish;
     document.querySelector('title').removeAttribute('data-i18n');
     document.title = `${currentCardData.name} — TEAM SANDWICH`;
     if (breadcrumb) breadcrumb.textContent = currentCardData.name;
@@ -76,13 +58,6 @@ async function loadCardDetails() {
     container.innerHTML = `<div class="detail-loading-state"><h3></h3><button type="button" onclick="loadCardDetails()" class="btn-primary" data-i18n="retry">${I18N.t('retry')}</button><button type="button" onclick="goBackOrHome()" class="btn-secondary" data-i18n="backBtn">${I18N.t('backBtn')}</button></div>`;
     I18N.bind(container.querySelector('h3'), error.code || 'sourceUnavailable');
   }
-}
-
-function getCardActiveFace(card) {
-  if (card.card_faces && card.card_faces.length > 1 && card.card_faces[0].image_uris) {
-    return card.card_faces[currentFaceIndex];
-  }
-  return card;
 }
 
 function toggleCardFace() {
@@ -96,49 +71,17 @@ function renderCardDetailView(card) {
   if (!container) return;
   // Recreated together with the selected printing, including language changes.
 
-  const isFrench = false;
-  const frCard = isFrench ? currentFrenchCardData : null;
-
   const isDoubleFaced = card.card_faces && card.card_faces.length > 1 && card.card_faces[0].image_uris;
   const activeFace = isDoubleFaced ? card.card_faces[currentFaceIndex] : card;
-  const frActiveFace = (frCard && frCard.card_faces && frCard.card_faces.length > currentFaceIndex)
-    ? frCard.card_faces[currentFaceIndex]
-    : (frCard || null);
-
   let imgUrl = activeFace.image_uris?.large || activeFace.image_uris?.normal || card.image_uris?.large || card.image_uris?.normal || '';
-  if (isFrench && frActiveFace) {
-    const frImg = frActiveFace.image_uris?.large || frActiveFace.image_uris?.normal || frCard?.image_uris?.large || frCard?.image_uris?.normal;
-    if (frImg) {
-      imgUrl = frImg;
-    }
-  }
   if (imgUrl) imgUrl = imgUrl.split('?')[0];
 
   const manaCostHtml = formatManaCost(activeFace.mana_cost || card.mana_cost || '');
 
-  let rawOracleText = activeFace.oracle_text || card.oracle_text || '';
-  if (isFrench && frActiveFace) {
-    rawOracleText = frActiveFace.printed_text || frActiveFace.oracle_text || frCard.printed_text || frCard.oracle_text || rawOracleText;
-  }
-  const oracleHtml = formatOracleText(rawOracleText);
-
-  let nameDisplay = escapeHTML(activeFace.name || card.name);
-  if (isFrench && frActiveFace) {
-    const frName = frActiveFace.printed_name || frActiveFace.name || frCard.printed_name || frCard.name;
-    if (frName && frName !== nameDisplay) {
-      nameDisplay = `${escapeHTML(frName)} <span style="font-size:0.7em; opacity:0.8; font-weight:normal; margin-left:6px;">(${escapeHTML(activeFace.name || card.name)})</span>`;
-    }
-  }
-
-  let typeLineDisplay = activeFace.type_line || card.type_line;
-  if (isFrench && frActiveFace) {
-    typeLineDisplay = frActiveFace.printed_type_line || frActiveFace.type_line || frCard.printed_type_line || frCard.type_line || typeLineDisplay;
-  }
-
-  let flavorText = activeFace.flavor_text || card.flavor_text || '';
-  if (isFrench && frActiveFace) {
-    flavorText = frActiveFace.flavor_text || frCard.flavor_text || flavorText;
-  }
+  const oracleHtml = formatOracleText(activeFace.oracle_text || card.oracle_text || '');
+  const nameDisplay = escapeHTML(activeFace.name || card.name);
+  const typeLineDisplay = activeFace.type_line || card.type_line;
+  const flavorText = activeFace.flavor_text || card.flavor_text || '';
 
   const displayedPrice = StorePrices.display(card);
 
@@ -228,7 +171,7 @@ function renderCardDetailView(card) {
         <section class="primary-price-panel">
           <span>${I18N.t('selectedPrinting')} · ${escapeHTML(card.set)} #${escapeHTML(card.collector_number)} · ${escapeHTML(card.lang || 'en')}</span>
           <strong>${escapeHTML(displayedPrice.text)}</strong>
-          <small class="store-price-source">${escapeHTML(StorePrices.caption(card, displayedPrice))}</small>
+          <small class="store-price-source quote-detail">${escapeHTML(StorePrices.caption(card, displayedPrice))}</small>
           <small class="store-checked-at"></small>
         </section>
         <div class="detail-stores-section">
@@ -278,11 +221,15 @@ function renderCardDetailView(card) {
     const notice = document.createElement('p'); notice.className = 'sample-note'; notice.setAttribute('role', 'status');
     notice.textContent = I18N.t('storeProductUnconfirmed'); container.prepend(notice);
   }
+  const panel = container.querySelector('.primary-price-panel');
+  const visible = () => panel.isConnected && currentCardData === card;
+  const updateFilters = () => StorePrices.filters(panel, [card], () => renderCardDetailView(card));
   const paint = data => {
-    if (currentCardData?.id !== card.id || !container.isConnected) return;
+    if (!visible()) return;
     card._storePriceData = data;
-    const result = StorePrices.paintPrice(container.querySelector('.primary-price-panel > strong'), card);
+    const result = StorePrices.paintPrice(panel.querySelector('strong'), card);
     StorePrices.paintStores(container, card);
+    updateFilters();
     const label = container.querySelector('.store-price-source');
     const caption = StorePrices.caption(card, result);
     if (label && label.textContent !== caption) label.textContent = caption;
@@ -292,18 +239,14 @@ function renderCardDetailView(card) {
       ? `${I18N.t('retrievedAt')}: ${new Date(checked).toLocaleString(I18N.current)}` : '';
     if (checkedLabel.textContent !== checkedText) checkedLabel.textContent = checkedText;
   };
-  StorePrices.paintPrice(container.querySelector('.primary-price-panel > strong'), card);
+  StorePrices.paintPrice(panel.querySelector('strong'), card);
   StorePrices.paintStores(container, card);
-  void StorePrices.get(card, () => container.isConnected, paint).then(paint);
+  updateFilters();
+  void StorePrices.get(card, visible, paint).then(paint);
   renderArtsGallery();
 }
 
-window.addEventListener('languageChanged', () => {
-  if (currentCardData) {
-    renderCardDetailView(currentCardData);
-    void loadFrenchDetails();
-  }
-});
+window.addEventListener('languageChanged', () => { if (currentCardData) renderCardDetailView(currentCardData); });
 
 document.addEventListener('DOMContentLoaded', loadCardDetails);
 

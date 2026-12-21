@@ -73,7 +73,7 @@ test('frontend overlaps six price lookups and keeps failure results separate fro
     await new Promise(resolve => release.push(resolve)); active--;
     return Response.json({ offers: [] });
   } });
-  vm.runInContext(fs.readFileSync('js/store-prices.js', 'utf8') + '\nglobalThis.prices = StorePrices;', context);
+  vm.runInContext(fs.readFileSync('js/offer-model.js', 'utf8') + '\n' + fs.readFileSync('js/store-prices.js', 'utf8') + '\nglobalThis.prices = StorePrices;', context);
   const cards = Array.from({ length: 7 }, (_, index) => ({ game: 'mtg', id: String(index), name: 'Bolt', collection: { name: 'Set' }, number: String(index) }));
   const jobs = cards.map(card => context.prices.get(card));
   assert.equal(release.length, 6);
@@ -88,7 +88,7 @@ test('headline price is the lowest confirmed CAD offer in stock among selected s
   const vm = require('node:vm'), fs = require('node:fs');
   let selected = ['a', 'b'];
   const context = vm.createContext({ getSelected: () => selected, Date, URLSearchParams });
-  vm.runInContext(fs.readFileSync('js/store-prices.js', 'utf8') + '\nglobalThis.prices = StorePrices;', context);
+  vm.runInContext(fs.readFileSync('js/offer-model.js', 'utf8') + '\n' + fs.readFileSync('js/store-prices.js', 'utf8') + '\nglobalThis.prices = StorePrices;', context);
   const offer = { storeId: 'a', price: 4, currency: 'CAD', available: true, url: 'https://store.example/products/one' };
   const card = { _storePriceData: { offers: [offer, { ...offer, storeId: 'b', price: 2 },
     { ...offer, price: 0.01, available: false }, { ...offer, price: 0.5, currency: 'USD' },
@@ -115,7 +115,7 @@ function pricePage() {
       return Response.json({ offers: [{ storeId: 'test', price: Number(id), currency: 'CAD', available: true, url: 'https://store.example/products/test' }] });
     }
   });
-  vm.runInContext(fs.readFileSync('js/store-prices.js', 'utf8') + '\nglobalThis.prices = StorePrices;', context);
+  vm.runInContext(fs.readFileSync('js/offer-model.js', 'utf8') + '\n' + fs.readFileSync('js/store-prices.js', 'utf8') + '\nglobalThis.prices = StorePrices;', context);
   return { prices: context.prices, release, scheduled, show(ids) {
     elements = ids.map(id => ({ dataset: { printingId: String(id) }, price: { textContent: 'pending' }, querySelector() { return this.price; } }));
     return elements;

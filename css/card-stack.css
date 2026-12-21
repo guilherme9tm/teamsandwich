@@ -1,4 +1,6 @@
 .card-copy-stack {
+  min-width: 0;
+  max-width: 100%;
   position: relative;
   isolation: isolate;
   aspect-ratio: 488 / 680;

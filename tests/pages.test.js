@@ -12,7 +12,7 @@ async function waitFor(predicate, message) {
   const deadline = Date.now() + 6000;
   while (!predicate()) { if (Date.now() > deadline) throw new Error(`Timed out: ${message}`); await new Promise(resolve => setTimeout(resolve, 20)); }
 }
-function page(file, query = '', { failure = false, pokemonFailure = false, disablePokemon = false, searchPages = null, rateFailure = false, lang = null, local = {}, standingsData = standings, ygoMissingPrintingPrice = false, storeOffers = null, pokemonSearchImage = true, pokemonHomeFailures = [] } = {}) {
+function page(file, query = '', { failure = false, pokemonFailure = false, disablePokemon = false, searchPages = null, rateFailure = false, lang = null, local = {}, session = {}, standingsData = standings, ygoMissingPrintingPrice = false, storeOffers = null, pokemonSearchImage = true, pokemonHomeFailures = [] } = {}) {
   const html = fs.readFileSync(file, 'utf8');
   const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(match => match[1]);
   const errors = []; const requests = [];
@@ -22,6 +22,7 @@ function page(file, query = '', { failure = false, pokemonFailure = false, disab
     url: `http://localhost/${file}${query}`, runScripts: 'dangerously', virtualConsole,
     beforeParse(window) {
       for (const [key, value] of Object.entries(local)) window.localStorage.setItem(key, value);
+      for (const [key, value] of Object.entries(session)) window.sessionStorage.setItem(key, value);
       if (lang) window.localStorage.setItem('lang', lang);
       window.scrollTo = () => {};
       window.fetch = async url => {
@@ -34,7 +35,9 @@ function page(file, query = '', { failure = false, pokemonFailure = false, disab
           const params = new URL(url, 'http://localhost').searchParams;
           const id = params.get('printingId');
           const raw = (searchPages?.flatMap(page => page.data) || [baseCard, otherCard]).find(card => card.id === id);
-          const amount = params.get('game') === 'pokemon' ? 1.75 : raw ? raw.prices?.usd == null ? null : Number(raw.prices.usd) * 1.4 : 2.8;
+          // Independent CAD inventory fixture. A provider's USD order is intentionally unrelated.
+          const amount = params.get('game') === 'pokemon' ? 1.75 : raw?.retailCents != null
+            ? raw.retailCents / 100 : raw && raw.prices?.usd == null ? null : 2.80;
           return Response.json({ offers: amount == null ? [] : [{ storeId: '401games', storeName: '401 Games', currency: 'CAD', available: true, price: amount, url: 'https://store.401games.ca/products/test-card', variant: 'NM' }] });
         }
         if (url.includes('optcgapi.com/api/allSets/')) return Response.json([{ set_id: 'OP-01', set_name: 'Romance Dawn' }]);
@@ -107,7 +110,7 @@ test('home showcases provider card images and printing links for each game witho
         assert.equal(document.getElementById('heroCollection').textContent, 'First set');
         const params = new URL(requests.find(url => url.includes('/cards/search?'))).searchParams;
         assert.match(params.get('q'), /set:one.*r:mythic/);
-        assert.equal(params.get('order'), 'usd'); assert.equal(params.get('dir'), 'desc');
+        assert.equal(params.get('order'), 'name'); assert.equal(params.get('dir'), 'asc');
         assert.ok(!document.querySelector('#popularSetsGrid').textContent.includes('Future set'));
       }
       const namedCalls = requests.filter(url => url.includes('/cards/named')).length;
@@ -203,10 +206,10 @@ test('catalog loads automatically, preserves imports/actions and applies exclusi
 });
 test('catalog defaults to 45 cards and descending prices, including after clearing filters', async () => {
   const cards = [
-    { ...baseCard, id: 'cheap', prices: { usd: '1.00' } },
+    { ...baseCard, id: 'cheap', retailCents: 140, prices: { usd: '90.00' } },
     { ...baseCard, id: 'unknown', prices: { usd: null } },
-    { ...baseCard, id: 'expensive', prices: { usd: '90.00' } },
-    { ...baseCard, id: 'middle', prices: { usd: '12.00' } }
+    { ...baseCard, id: 'expensive', retailCents: 12600, prices: { usd: '1.00' } },
+    { ...baseCard, id: 'middle', retailCents: 1680, prices: { usd: '12.00' } }
   ];
   const { dom, requests, errors } = page('card.html', '', { searchPages: [
     { object: 'list', data: cards, has_more: false, total_cards: cards.length }
@@ -220,12 +223,13 @@ test('catalog defaults to 45 cards and descending prices, including after cleari
     assert.equal(document.getElementById('searchInfo').hidden, true);
     assert.deepEqual(order(), ['expensive', 'middle', 'cheap', 'unknown']);
     const query = new URL(requests.find(url => url.includes('/cards/search?'))).searchParams;
-    assert.equal(query.get('order'), 'usd'); assert.equal(query.get('dir'), 'desc');
+    assert.equal(query.get('order'), 'name'); assert.equal(query.get('dir'), 'asc');
     await dom.window.setFilterSort('price-asc');
     assert.deepEqual(order(), ['cheap', 'middle', 'expensive', 'unknown']);
     await dom.window.clearAllFilters();
     assert.deepEqual(order(), ['expensive', 'middle', 'cheap', 'unknown']);
     assert.equal(document.getElementById('filterClearBtn').style.display, 'none');
+    assert.equal(requests.filter(url => url.includes('/cards/search?')).length, 1, 'changes to CAD order are local');
     await dom.window.setFilterSort('price-desc');
     assert.deepEqual(order(), ['expensive', 'middle', 'cheap', 'unknown']);
     assert.deepEqual(errors, []);
@@ -378,6 +382,8 @@ test('Pokémon retailer links follow enriched printings and keep store preferenc
       const link = document.querySelector('.card [data-store-id="silvergoblin"]');
       return link && new URL(link.href).searchParams.get('set') === 'Twilight Masquerade';
     }, 'enriched Pokémon printing');
+    // The printing is resolved before the separate retailer request starts.
+    await waitFor(() => document.querySelector('.card [data-store-id="401games"] .store-quote'), 'quote for enriched printing');
     const links = [...document.querySelectorAll('.card [data-store-id]')];
     assert.deepEqual(links.map(link => link.dataset.storeId).sort(), JSON.parse(fs.readFileSync('data/stores.json', 'utf8')).filter(site => site.active && site.games.includes('pokemon') && site.searchUrlTemplate.pokemon).map(site => site.id).sort());
     for (const link of links.filter(link => link.dataset.storeId !== 'tcgplayer')) {
@@ -884,4 +890,73 @@ test('language changes translate loaded errors, land cycles and competitive deck
     assert.equal(document.getElementById('deckDialog').open, true);
     assert.deepEqual([...catalog.errors, ...lands.errors, ...competitive.errors], []);
   } finally { catalog.dom.window.close(); lands.dom.window.close(); competitive.dom.window.close(); }
+});
+
+test('CAD ties, absent quotes and duplicate remote rows preserve page membership until the user requests a combined sort', async () => {
+  const items = Array.from({ length: 18 }, (_, i) => ({ ...baseCard, id: 'p' + i,
+    retailCents: i >= 15 ? 10000 : 200, prices: { usd: '10.00' } }));
+  items[1] = { ...otherCard, id: 'p1' };
+  const { dom, requests, errors } = page('card.html', '', { searchPages: [
+    { data: [...items, items[5]], has_more: false, total_cards: 18 }
+  ] });
+  try {
+    const document = dom.window.document;
+    const ids = () => [...document.querySelectorAll('#resultado .card')].map(node => node.dataset.printingId);
+    await waitFor(() => ids().length === 18 && ids()[0] === 'p15', 'all loaded prices');
+    const select = document.getElementById('perPageSelect');
+    select.value = '15';
+    select.dispatchEvent(new dom.window.Event('change'));
+    const first = ids();
+    assert.equal(first.at(-1), 'p1');
+    assert.deepEqual(first.slice(0, 3), ['p0', 'p2', 'p3']);
+    await dom.window.goToPage(2);
+    assert.deepEqual(ids(), ['p15', 'p16', 'p17']);
+    assert.equal(new Set([...first, ...ids()]).size, 18);
+    await dom.window.goToPage(1);
+    assert.deepEqual(ids(), first);
+    document.querySelector('.price-scope button').click();
+    assert.deepEqual(ids().slice(0, 3), ['p15', 'p16', 'p17']);
+    assert.equal(requests.filter(url => url.startsWith('/api/store-price?')).length, 18);
+    assert.deepEqual(errors, []);
+  } finally { dom.window.close(); }
+});
+
+test('an open catalog revokes expired offers and direct links without initiating a background refresh', async () => {
+  const { dom, errors, requests } = page('card.html', '', { local: { stores: JSON.stringify(['401games']) } });
+  try {
+    const { document } = dom.window;
+    await waitFor(() => document.querySelector('.card-price[data-price-kind="store"]'), 'fresh quote');
+    const element = document.querySelector('.card-price[data-price-kind="store"]');
+    const card = element.closest('.card');
+    const link = card.querySelector('[data-store-id="401games"]');
+    assert.match(link.href, /products\/test-card/);
+    const count = () => requests.filter(url => url.startsWith('/api/store-price?')).length;
+    const initial = count();
+    Object.defineProperty(document, 'hidden', { value: false });
+    dom.window.Date.now = () => Date.now() + 601000;
+    dom.window.dispatchEvent(new dom.window.Event('pageshow'));
+    assert.equal(element.dataset.priceKind, 'stale');
+    assert.doesNotMatch(element.textContent, /CAD/);
+    assert.equal(link.querySelector('.store-quote'), null);
+    assert.equal(new URL(link.href).pathname, '/api/store-link');
+    assert.ok(card.querySelector('.price-retry'));
+    assert.equal(count(), initial);
+    assert.deepEqual(errors, []);
+  } finally { dom.window.close(); }
+});
+
+test('an imported catalog counts unloaded sideboard copies and prices their exact finish when loaded', async () => {
+  const list = ['2 ' + baseCard.name + ' (ONE) 1', 'SB: 1 ' + baseCard.name + ' (ONE) 1 *F*'];
+  const { dom, errors } = page('card.html', '?source=file', { session: { fileCards: JSON.stringify(list) } });
+  try {
+    const { document } = dom.window;
+    const subtotal = () => document.querySelector('#searchLoadControls .market-reference')?.textContent || '';
+    await waitFor(() => subtotal().includes('2/3'), 'partial imported estimate');
+    assert.match(subtotal(), /Partial subtotal.*CAD.*5\.60/);
+    document.querySelector('#searchLoadControls button').click();
+    await waitFor(() => subtotal().includes('3/3'), 'sideboard estimate');
+    assert.match(subtotal(), /Estimated deck total.*CAD.*11\.20/);
+    assert.ok(document.querySelector('.card[data-quote-finish="foil"]'));
+    assert.deepEqual(errors, []);
+  } finally { dom.window.close(); }
 });

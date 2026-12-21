@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-09T18:55:55.264Z",
+  "checkedAt": "2026-12-21T03:17:43.233Z",
   "stores": {
     "facetoface": {
       "mtg": {
@@ -143,6 +143,9 @@
       },
       "yugioh": {
         "status": 200
+      },
+      "onepiece": {
+        "status": 200
       }
     },
     "storybooktcg": {
@@ -210,6 +213,9 @@
       },
       "yugioh": {
         "status": 200
+      },
+      "onepiece": {
+        "status": 200
       }
     },
     "locallegends": {
@@ -220,6 +226,9 @@
         "status": 200
       },
       "yugioh": {
+        "status": 200
+      },
+      "onepiece": {
         "status": 200
       }
     },

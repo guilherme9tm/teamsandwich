@@ -35,8 +35,11 @@ const CardData = (() => {
     if (Array.isArray(persisted)) for (const stored of persisted) {
       if (!Array.isArray(stored) || stored.length !== 2) continue;
       const [key, entry] = stored;
-      if (entry?.expires > now() && typeof entry.size === 'number' && entry.size > 0 && bytes + entry.size <= maxBytes && cache.size < maxEntries) {
-        cache.set(key, entry); bytes += entry.size;
+      if (typeof key !== 'string' || !entry?.value || typeof entry.value !== 'object' || cache.has(key)
+        || !Number.isFinite(entry.expires) || entry.expires <= now() || entry.expires > now() + 3600000) continue;
+      const size = JSON.stringify(entry.value).length * 2;
+      if (bytes + size <= maxBytes && cache.size < maxEntries) {
+        cache.set(key, { ...entry, size }); bytes += size;
       }
     }
 
@@ -104,7 +107,7 @@ const CardData = (() => {
       try { return await download(path, body); }
       catch (error) {
         if (error.code !== 'sourceUnavailable' || error.status && error.status < 500) throw error;
-        await new Promise(resolve => setTimeout(resolve, 350));
+        await new Promise(resolve => setTimeout(resolve, 300 + Math.random() * 100));
         return download(path, body);
       }
     }
@@ -130,7 +133,7 @@ const CardData = (() => {
           pump();
         }).then(value => {
           const size = JSON.stringify(value).length * 2;
-          if (size <= maxBytes) {
+          if (size <= maxBytes && maxEntries > 0 && ttl > 0) {
             while (cache.size >= maxEntries || bytes + size > maxBytes) remove(cache.keys().next().value);
             cache.set(key, { value, size, expires: now() + ttl });
             bytes += size;
@@ -171,13 +174,13 @@ const CardData = (() => {
     return normalizeCard({
       id: card.id, game: 'mtg', source: 'scryfall', name: card.name,
       collection: { id: card.set || null, name: card.set_name || null },
-      number: card.collector_number || null, rarity: card.rarity, fetchedAt: card._retrievedAt || new Date().toISOString(),
+      number: card.collector_number ?? null, rarity: card.rarity, fetchedAt: card._retrievedAt || null,
       images: card.image_uris || card.card_faces?.[0]?.image_uris || {}, prices: card.prices,
       serialization: {
         isSerialized: !!card.promo_types?.includes('serialized') || card.serial_number != null,
         number: card.serial_number ?? null, total: card.serial_total ?? null
       },
-      metadata: pick(card, ['oracle_id', 'lang', 'type_line', 'colors', 'color_identity', 'card_faces',
+      metadata: pick(card, ['oracle_id', 'lang', 'finishes', 'frame_effects', 'border_color', 'promo', 'promo_types', 'illustration_id', 'type_line', 'colors', 'color_identity', 'card_faces',
         'mana_cost', 'oracle_text', 'printed_name', 'printed_text', 'printed_type_line', 'flavor_text',
         'power', 'toughness', 'loyalty', 'defense', 'artist', 'legalities', 'set_uri'])
     });
@@ -196,16 +199,16 @@ const CardData = (() => {
 
   function createMtgProvider(client = createClient()) {
     const request = client.request;
-    async function search({ query, set, page = 1, prints = false, filters = {}, sort, signal } = {}) {
+    async function search({ query, set, page = 1, prints = false, filters = {}, signal } = {}) {
       query = normalizeQuery(query);
       let q = set ? `set:${set}${query ? ` (${query})` : ''}` : (query || 'game:paper');
       const group = values => `(${values.join(' or ')})`;
       if (filters.rarity?.length) q += ` ${group(filters.rarity.map(value => `r:${value}`))}`;
       if (filters.color?.length) q += ` ${group(filters.color.map(value => `c:${value.toLowerCase()}`))}`;
       if (filters.type?.length) q += ` ${group(filters.type.map(value => `t:${value.toLowerCase()}`))}`;
-      const params = new URLSearchParams({ q, page: String(page), unique: prints ? 'prints' : 'cards', order: prints ? 'released' : 'usd' });
-      if (!prints && sort === 'alpha') params.set('order', 'name');
-      params.set('dir', sort === 'price-asc' || sort === 'alpha' ? 'asc' : 'desc');
+      // Keep remote pages identical across local CAD sort changes.
+      const params = new URLSearchParams({ q, page: String(page), unique: prints ? 'prints' : 'cards',
+        order: prints ? 'released' : 'name', dir: prints ? 'desc' : 'asc' });
       if (prints) {
         params.set('include_multilingual', 'false');
         params.set('include_variations', 'true');
@@ -221,7 +224,11 @@ const CardData = (() => {
     }
     return {
       id: 'mtg', name: 'Magic: The Gathering', search,
-      async get(id, options) { return normalizeMtg(await request(`/cards/${encodeURIComponent(id)}`, options)); },
+      async get(id, options) {
+        const card = normalizeMtg(await request(`/cards/${encodeURIComponent(id)}`, options));
+        if (card.id.toLowerCase() !== id.toLowerCase()) throw new DataError('invalidResponse', 502);
+        return card;
+      },
       async named(name, options) {
         name = nameQuery(name);
         try { return normalizeMtg(await request(`/cards/named?exact=${encodeURIComponent(name)}`, options)); }
@@ -244,10 +251,12 @@ const CardData = (() => {
         const result = await request('/cards/collection', { ...options, body: { identifiers } });
         const cards = readList(result);
         // Missing cards are omitted by Scryfall. Match by identifier, never by index.
-        return identifiers.map(identifier => {
-          const found = cards.find(card => identifier.set
-            ? card.set === identifier.set && card.collector_number === identifier.collector_number
-            : [card.name, ...(card.card_faces || []).map(face => face.name)].some(name => name?.toLowerCase() === identifier.name.toLowerCase()));
+        return identifiers.map((identifier, index) => {
+          const name = normalizeQuery(entries[index].name).toLowerCase();
+          const found = cards.find(card => (!identifier.set || card.set === identifier.set
+            && String(card.collector_number) === String(identifier.collector_number))
+            && [card.name, ...(card.card_faces || []).map(face => face.name)]
+              .some(candidate => normalizeQuery(candidate).toLowerCase() === name));
           return found ? normalizeMtg(found) : null;
         });
       },

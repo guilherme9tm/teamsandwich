@@ -10,19 +10,21 @@ const YugiohCards = (() => {
       : Number.isSafeInteger(artworkId) && artworkId > 0 ? `/api/yugioh/images/${artworkId}.jpg` : null;
     const priceRecords = [];
     function addPrice(raw, currency, market, generalReference = false) {
-      if (raw == null || raw === '' || !Number.isFinite(Number(raw)) || Number(raw) <= 0) return;
-      priceRecords.push({ printingId: id, currency, variant: 'normal', market, value: Number(raw), source: 'ygoprodeck', updatedAt: null, generalReference });
+      const value = ProviderClient.referencePrice(raw);
+      if (value == null) return;
+      priceRecords.push({ printingId: id, currency, variant: 'normal', market, value, source: 'ygoprodeck',
+        fetchedAt: card._retrievedAt || null, updatedAt: null, generalReference });
     }
     if (printing) addPrice(printing.set_price, 'USD', 'YGOPRODeck');
     if (!priceRecords.length) {
-      addPrice(card.card_prices?.[0]?.tcgplayer_price, 'USD', 'TCGplayer', !!printing);
-      addPrice(card.card_prices?.[0]?.cardmarket_price, 'EUR', 'Cardmarket', !!printing);
+      addPrice(card.card_prices?.[0]?.tcgplayer_price, 'USD', 'TCGplayer', true);
+      addPrice(card.card_prices?.[0]?.cardmarket_price, 'EUR', 'Cardmarket', true);
     }
     return CardData.normalizeCard({ id, game: 'yugioh', source: 'ygoprodeck', name: card.name,
       collection: { id: printing?.set_name || null, name: printing?.set_name || null },
       number: printing?.set_code || null, rarity: printing?.set_rarity || null,
       images: image ? { normal: image, ...(localImage ? { fallback: `/api/yugioh/images/${artworkId}.jpg` } : {}) } : {}, prices: {},
-      fetchedAt: new Date().toISOString(), metadata: { lang: 'en', type_line: card.type || '', oracle_text: card.desc || '',
+      fetchedAt: card._retrievedAt || null, metadata: { lang: 'en', type_line: card.type || '', oracle_text: card.desc || '',
         sourceCardId: card.id, atk: card.atk, def: card.def, level: card.level, attribute: card.attribute,
         printings: card.card_sets || [], artworkIds: (card.card_images || []).map(image => image.id),
         imageScope: printing ? 'representative' : 'card', priceScope: printing && !priceRecords[0]?.generalReference ? 'printing' : 'card',
@@ -54,15 +56,16 @@ const YugiohCards = (() => {
       const [base, code, rarity] = id.split('~').map(decodeURIComponent);
       if (!/^\d+$/.test(base)) throw new CardData.DataError('invalidQuery', 400);
       const card = (await list({ id: base }, settings)).data[0];
-      if (!card) throw new CardData.DataError('cardNotFoundTitle', 404);
+      if (!card || String(card.id) !== base) throw new CardData.DataError('cardNotFoundTitle', 404);
       const printing = code ? card.card_sets?.find(printing => printing.set_code === code && printing.set_rarity === rarity) : null;
       if (code && !printing) throw new CardData.DataError('cardNotFoundTitle', 404);
       return normalize(card, printing, await images());
     }
     async function named(name, settings) {
       const result = await list({ name: CardData.nameQuery(name) }, settings);
-      if (!result.data.length) throw new CardData.DataError('cardNotFoundTitle', 404);
-      return normalize(result.data[0], null, await images());
+      const found = result.data.find(card => CardData.normalizeQuery(card.name).toLowerCase() === CardData.normalizeQuery(name).toLowerCase());
+      if (!found) throw new CardData.DataError('cardNotFoundTitle', 404);
+      return normalize(found, null, await images());
     }
     return { id: 'yugioh', name: 'Yu-Gi-Oh!', search, get, named,
       async sets() {
@@ -86,7 +89,7 @@ const YugiohCards = (() => {
       async arts(card, page = 1, settings) {
         if (page !== 1) return { cards: [], total: 0, nextPage: null };
         const raw = (await list({ id: card.metadata.sourceCardId }, settings)).data[0];
-        if (!raw) throw new CardData.DataError('cardNotFoundTitle', 404);
+        if (!raw || raw.id !== card.metadata.sourceCardId) throw new CardData.DataError('cardNotFoundTitle', 404);
         const manifest = await images();
         const cards = (raw.card_sets || []).map(printing => normalize(raw, printing, manifest));
         return { cards, total: cards.length, nextPage: null };

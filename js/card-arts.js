@@ -67,7 +67,8 @@ function renderArtsGallery() {
       const paint = data => {
         if (!row.isConnected) return;
         printing._storePriceData = data;
-        StorePrices.paintPrice(row.querySelector('strong'), printing);
+        const result = StorePrices.paintPrice(row.querySelector('strong'), printing);
+        row.querySelector('.quote-detail').textContent = StorePrices.caption(printing, result);
       };
       void StorePrices.get(printing, () => row.isConnected, paint).then(paint);
     };
@@ -86,8 +87,13 @@ function renderArtsGallery() {
       const label = document.createElement('span');
       label.textContent = `${printing.collection.name || printing.collection.id} #${printing.number} · ${printing.metadata.lang || 'en'}`;
       const values = document.createElement('strong');
-      StorePrices.paintPrice(values, printing);
-      row.append(label, values);
+      const quote = document.createElement('span');
+      const source = document.createElement('small');
+      source.className = 'quote-detail';
+      const result = StorePrices.paintPrice(values, printing);
+      source.textContent = StorePrices.caption(printing, result);
+      quote.append(values, document.createElement('br'), source);
+      row.append(label, quote);
       prices.append(row);
       visibleRows.set(row, printing);
       if (printingObserver) printingObserver.observe(row);
@@ -146,8 +152,10 @@ function renderArtsGallery() {
 }
 
 document.getElementById('artsDialog').addEventListener('close', () => {
+  const interrupted = artsLoading;
   artsController?.abort();
   artsController = null;
   artsLoading = false;
+  if (interrupted) renderArtsGallery();
   document.getElementById('viewArtsButton')?.focus();
 });

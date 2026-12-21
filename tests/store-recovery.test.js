@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
 
-const source = fs.readFileSync('js/store-prices.js', 'utf8');
+const source = fs.readFileSync('js/offer-model.js', 'utf8') + '\n' + fs.readFileSync('js/store-prices.js', 'utf8');
 const card = { game: 'pokemon', id: 'sv06-068', name: 'Luxray ex', number: '068' };
 const failure = { complete: true, offers: [], listings: [], checkedStores: [], unavailable: ['shop'], retryAfterMs: 15000 };
 const success = { complete: true, offers: [{ storeId: 'shop', price: 1.99, currency: 'CAD', available: true,
@@ -38,7 +38,7 @@ test('a timed retry releases its network slot, shares the pending lookup and str
   assert.ok(timers.every(timer => timer.delay === failure.retryAfterMs));
   const updates = [];
   const joined = prices.get({ ...card, id: '0' }, () => true, data => updates.push(data));
-  assert.equal(prices.display({ ...card, _storePriceData: updates[0] }).text, 'retryingStorePrices');
+  assert.equal(prices.display({ ...card, id: '0', _storePriceData: updates[0] }).text, 'retryingStorePrices');
   for (const timer of timers.splice(0)) timer.run();
   const results = await Promise.all([...jobs, joined]);
   assert.equal(calls.length, 13);
@@ -81,6 +81,7 @@ test('sold-out listings, partial checks and ordinary empty results do not trigge
   const { prices, timers } = setup(id => Response.json(values[Number(id)]));
   const data = await Promise.all(values.map((_, i) => prices.get({ ...card, id: String(i) })));
   assert.equal(timers.length, 0);
-  assert.equal(prices.display({ ...card, _storePriceData: data[0] }).kind, 'soldOut');
-  assert.equal(prices.display({ ...card, _storePriceData: data[2] }).text, 'noStoreOffers');
+  assert.equal(prices.data({ ...card, _storePriceData: data[0] }), null, 'a different printing cannot inherit cached inventory');
+  assert.equal(prices.display({ ...card, id: '0', _storePriceData: data[0] }).kind, 'soldOut');
+  assert.equal(prices.display({ ...card, id: '2', _storePriceData: data[2] }).text, 'noStoreOffers');
 });

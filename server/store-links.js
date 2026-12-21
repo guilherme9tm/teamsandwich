@@ -1,84 +1,12 @@
 const directory = require('../data/stores.json');
-const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-const decode = value => String(value).replace(/&(?:amp|quot|apos|lt|gt|#39|#x27);/g, entity => ({ '&amp;': '&', '&quot;': '"', '&apos;': "'", '&#39;': "'", '&#x27;': "'", '&lt;': '<', '&gt;': '>' })[entity]);
+const { decode, matches, matchesLink } = require('./store-matching');
 const { shopify, shopifyHeaders, searchTerms, searchPath, validHandle } = require('./store-search');
 
-// Compare the collector field, never the denominator in 005/025, a set year
-// or an unrelated numeric tag. Silver Goblin pads some Magic numbers to 3 digits.
-const collector = value => normalize(value).replace(/^([a-z]*)0+(?=\d)/, '$1');
-const setCode = value => normalize(value).replaceAll(' ', '');
-const mtgSet = value => normalize(value).replace(/^universes beyond /, '');
-function matchesCollector(suffix, tags, product, card) {
-  const wanted = collector(card.number);
-  if (card.game === 'mtg' && !/\b(?:promo|promos|the list)\b/i.test(card.set)
-    && /\b(?:prerelease|promo pack|the list)\b/i.test(suffix)) return false;
-  const code = suffix.match(/\[([a-z0-9.]+)\s*-\s*([a-z]*\d+[a-z]?)\]/i);
-  const fraction = suffix.match(/\b([a-z]*\d+[a-z]?)\s*\/\s*[a-z]*\d+\b/i);
-  const field = suffix.match(/(?:[\[(#]\s*|^\s*[-–—|]\s+)([a-z]*\d+[a-z]?)(?=[)\]\s]|$)/i);
-  const printed = fraction?.[1] || field?.[1] || code?.[2] || suffix.match(/\]\s+#?(\d+[a-z]?)$/i)?.[1];
-  if (wanted && (printed ? collector(printed) !== wanted : !tags.some(tag => collector(String(tag).replace(/^number[_: ]+/i, '')) === wanted))) return false;
-  if (code && card.setCode) {
-    // TCGdex uses sv03.5, where the Face to Face code is sv035.
-    return setCode(code[1]) === setCode(card.setCode) && (!wanted || collector(code[2]) === wanted);
-  }
-  if (!card.set) return true;
-  const fields = [product.vendor, ...tags.map(tag => String(tag).replace(/^set[_: ]+/i, '')),
-    ...suffix.split(/[\[\](){}]|\s+[-–—|]\s+/)];
-  if (card.game === 'mtg') return fields.some(field => mtgSet(field) === mtgSet(card.set));
-  const set = normalize(card.set);
-  return fields.some(field => normalize(field) === set || normalize(field).endsWith(' ' + set)
-    || normalize(field).startsWith(set + ' 25th anniversary'));
+function linkKey(storeId, card) {
+  return JSON.stringify([storeId, card.game, card.name, card.set, card.setCode, card.number, card.rarity,
+    card.printingId || card.id, card.condition, card.finish, card.art, card.edition, card.language]);
 }
-
-function matches(product, card) {
-  const title = decode(product.title || '').trim();
-  const tags = Array.isArray(product.tags) ? product.tags : String(product.tags || '').split(',');
-  const brand = normalize([product.type, product.vendor, ...tags.filter(tag => /^brand_/i.test(tag))].join(' '));
-  if (/\b(accessory|accessories|sealed|deck box|playmat|sleeves|booster box)\b/.test(brand)) return false;
-  const name = card.game === 'onepiece' ? card.name.replace(/\s*\((?:\d+|parallel|alternate art|alt art|manga|super leader parallel)\)/gi, '') : card.name;
-  // Card names themselves may contain parentheses or spaced dashes.
-  const boundaries = [...title.matchAll(/\s+[–—|]|\s+-\s+|\s*[\[({#]/g)].map(match => match.index);
-  const end = [title.length, ...boundaries].find(index => normalize(title.slice(0, index)) === normalize(name));
-  if (end == null) return false;
-  const suffix = title.slice(end);
-  if (/\b(bundle|playset|booster (?:box|pack)|sleeves|playmat|deck box|token pack)\b/i.test(suffix)) return false;
-  if (card.game === 'pokemon' && /\b(?:japanese|korean|chinese|pokepost promo)\b/i.test(suffix)) return false;
-  if (card.game === 'mtg' || card.game === 'pokemon') return matchesCollector(suffix, tags, product, card);
-  const context = ' ' + normalize([suffix, product.vendor, ...tags].join(' ')) + ' ';
-  const contains = value => context.includes(' ' + normalize(value) + ' ');
-  if (card.number && !contains(card.number)) return false;
-  if (card.game === 'onepiece') {
-    // One Piece reuses the printed code for promotional and alternate artworks.
-    const art = value => normalize(value).match(/\b(?:manga|super leader parallel|parallel|(?:alternate|alt) art|wanted poster|sp|gold|reprint)\b/g)?.map(x => x.replace('alternate art', 'alt art')).join(' ') || '';
-    if (art(title) !== art(card.name)) return false;
-    if (card.set && (product.vendor || /\)\s+-\s+/.test(suffix)) && !contains(card.set)) return false;
-  }
-  if (card.game === 'yugioh') {
-    if (!card.number && !/\byu gi oh\b|\byugioh\b/.test(brand) && !/\b[A-Z0-9]{2,8}-(?:EN)?[A-Z]?\d{2,3}\b/i.test(suffix)) return false;
-    if (/\b(?:one piece|mtg|magic the gathering|pokemon)\b/.test(brand)) return false;
-    // "Secret Rare" alone must not select a "Quarter Century Secret Rare".
-    const fields = [...suffix.split(/[\[\](){}]|\s+[-–—|]\s+/), ...tags.map(tag => String(tag).replace(/^rarity[_: ]+/i, ''))];
-    if (card.rarity && !fields.some(field => normalize(field) === normalize(card.rarity))) return false;
-  }
-  return !!card.number || !card.set || contains(card.set);
-}
-
-function matchesLink(product, card) {
-  if (matches(product, card)) return true;
-  if (card.game !== 'mtg' || !card.set) return false;
-  // Edition-only products are shown separately from exact printing quotes.
-  // Accept only the unnumbered formats used by 401 Games and Card Brawlers.
-  const title = decode(product.title || '').trim();
-  const bracket = title.match(/^(.+?)\s+\[([^\]]+)\]$/);
-  if (bracket && normalize(bracket[1]) === normalize(card.name) && mtgSet(bracket[2]) === mtgSet(card.set))
-    return matches(product, { ...card, number: '' });
-  const simple = title.match(/^(.+?)(?:\s+\(Foil\))?\s+\(([a-z0-9]{2,8})\)$/i);
-  return !!simple && /[a-z]/i.test(simple[2]) && normalize(simple[1]) === normalize(card.name)
-    && (!card.setCode || setCode(card.setCode) === setCode(simple[2]))
-    && mtgSet(product.vendor) === mtgSet(card.set) && matches(product, { ...card, number: '' });
-}
-
-function createStoreLinks({ fetchImpl = fetch, stores = directory, now = Date.now } = {}) {
+function createStoreLinks({ fetchImpl = fetch, stores = directory, now = Date.now, json } = {}) {
   const cache = new Map(), pending = new Map(), cooldown = new Map();
   const queues = new Map();
   async function resolve(storeId, card) {
@@ -87,7 +15,7 @@ function createStoreLinks({ fetchImpl = fetch, stores = directory, now = Date.no
     if (!template) throw Object.assign(new Error('invalidQuery'), { status: 400 });
     const fallback = template.replaceAll('{query}', encodeURIComponent([card.name, card.set, card.number].filter(Boolean).join(' ')));
     const origin = new URL(fallback).origin;
-    const key = JSON.stringify([storeId, card]);
+    const key = linkKey(storeId, card);
     if (cache.get(key)?.until > now()) return cache.get(key).value;
     if (pending.has(key)) return pending.get(key);
     if (pending.size >= 40) return { url: null, direct: false };
@@ -96,11 +24,21 @@ function createStoreLinks({ fetchImpl = fetch, stores = directory, now = Date.no
       try {
         if (cooldown.get(origin) > now()) return result;
         const signal = AbortSignal.timeout(8000);
+        const rank = products => products.filter(product => product && matchesLink(product, card))
+          .sort((a, b) => Number(matches(b, card)) - Number(matches(a, card))
+            || Number(b.available === true) - Number(a.available === true));
         const readProducts = async query => {
+          // The application injects the same domain queue, cooldown and response
+          // cache used for prices. Standalone link checks can still use fetch.
+          if (shopify.has(storeId) && json) return rank((await json(origin, searchPath(query), signal)).products);
           const url = shopify.has(storeId) ? origin + searchPath(query) : fallback;
           const headers = shopify.has(storeId) ? shopifyHeaders : { Accept: 'text/html' };
           const response = await fetchImpl(url, { signal, redirect: 'error', headers });
-          if (response.status === 429) cooldown.set(origin, now() + Math.max(60000, Number(response.headers.get('retry-after')) * 1000 || 0));
+          if (response.status === 429) {
+            const header = response.headers.get('retry-after');
+            const delay = /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - now();
+            cooldown.set(origin, now() + (Number.isFinite(delay) ? Math.max(1000, delay) : 60000));
+          }
           if (!response.ok) throw new Error('sourceUnavailable');
           const text = await response.text();
           if (text.length > 2 * 1024 * 1024) throw new Error('invalidResponse');
@@ -110,9 +48,7 @@ function createStoreLinks({ fetchImpl = fetch, stores = directory, now = Date.no
             url: decode(match[2]), title: decode(match[1].match(/\btitle=["']([^"']*)["']/i)?.[1]
               || match[3].match(/\balt=["']([^"']*)["']/i)?.[1] || match[3].replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim())
           }));
-          return products.filter(product => product && matchesLink(product, card))
-            .sort((a, b) => Number(b.available === true) - Number(a.available === true)
-              || Number(matches(b, card)) - Number(matches(a, card)));
+          return rank(products);
         };
         let candidates = [];
         for (const query of searchTerms(storeId, card)) {
@@ -150,7 +86,8 @@ function createStoreLinks({ fetchImpl = fetch, stores = directory, now = Date.no
     const product = products.find(item => matchesLink(item, card) && validHandle(item.handle));
     if (product) {
       if (cache.size >= 300) cache.delete(cache.keys().next().value);
-      cache.set(JSON.stringify([storeId, card]), { until: now() + 3600000,
+      const collected = Date.parse(product.checkedAt);
+      cache.set(linkKey(storeId, card), { until: (Number.isFinite(collected) ? collected : now()) + 3600000,
         value: { url: `${origin}/products/${product.handle}`, direct: true } });
     }
   };

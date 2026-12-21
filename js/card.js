@@ -19,15 +19,16 @@ function toggleCard(btn) {
 }
 
 function renderCardElement(cardData, selected = getSelected(false)) {
-  const cardDetailUrl = gameUrl('card-detail.html', { id: cardData.id || '', name: cardData.name });
+  const cardDetailUrl = gameUrl('card-detail.html', { id: cardData.id || '', name: cardData.name,
+    ...(cardData._deck?.finish && { finish: cardData._deck.finish }) });
   const cardIdAttr = cardData.id || cardData.name;
 
-  const currentLang = 'en';
-  let img = getCardImageUrl(cardData, currentLang);
+  const img = getCardImageUrl(cardData);
 
   const card = document.createElement("div");
   card.className = "card";
   card.dataset.printingId = cardData.id;
+  card.dataset.quoteFinish = StorePrices.variant(cardData).finish || '';
 
   if (img) {
     card.innerHTML += `<a href="${cardDetailUrl}" class="card-img-link" title="${escapeHTML(cardData.name)}" aria-label="${escapeHTML(cardData.name)}"><img src="${escapeHTML(img)}" alt="${escapeHTML(cardData.name)}" data-card-id="${escapeHTML(cardIdAttr)}" loading="lazy" decoding="async"></a>`;
@@ -92,15 +93,14 @@ function renderCardElement(cardData, selected = getSelected(false)) {
   return card;
 }
 
-const localizedCardCache = new Map();
-let localizationController = null;
 let priceController = null;
 
-async function enrichVisiblePrices(cards) {
+function preparePrintings(cards) {
   priceController?.abort();
   if (CardData.game !== 'pokemon') return;
   const controller = new AbortController(); priceController = controller;
   const pending = cards.filter(card => !card._notFound && !card.metadata?.detailed);
+  const waiting = new Map(pending.map(card => [card, Promise.withResolvers()]));
   let next = 0;
   async function worker() {
     while (!controller.signal.aborted && next < pending.length) {
@@ -124,34 +124,20 @@ async function enrichVisiblePrices(cards) {
             if (site) link.href = storeCardUrl(site, card);
           });
         });
-      } catch (error) { if (controller.signal.aborted || error.status === 429) return; }
+      } catch (error) {
+        if (controller.signal.aborted || error.status === 429) return;
+      } finally { waiting.get(card).resolve(); }
     }
   }
-  await Promise.all([worker(), worker()]);
-  if (pending.length && !controller.signal.aborted) applyFilters(false);
+  // Release even cards not yet started if TCGdex enters cooldown. Do not re-render
+  // the entire page or enqueue an infinite retry loop on failed detail requests.
+  void Promise.all([worker(), worker()]).finally(() => {
+    for (const entry of waiting.values()) entry.resolve();
+  });
+  return waiting;
 }
 
-async function fetchLocalizedCardData(card, lang, signal) {
-  const key = `${card.id}_${lang}`;
-  if (localizedCardCache.has(key)) return localizedCardCache.get(key);
-  const localized = await CardData.provider(card.game).localized(card, lang, { signal });
-  const view = localized ? CardData.toView(localized) : null;
-  localizedCardCache.set(key, view);
-  return view;
-}
-
-function getCardImageUrl(cardData, lang) {
-  if (!cardData || cardData._notFound) return '';
-
-  if (lang && lang !== 'en') {
-    const key = `${cardData.id || cardData.name}_${lang}`;
-    const locCard = localizedCardCache.get(key);
-    if (locCard) {
-      let locImg = locCard.image_uris?.normal || locCard.card_faces?.[0]?.image_uris?.normal || locCard.image_uris?.small || locCard.card_faces?.[0]?.image_uris?.small;
-      if (locImg) return locImg.split('?')[0];
-    }
-  }
-
+function getCardImageUrl(cardData) {
   let img = cardData.image_uris?.normal || cardData.card_faces?.[0]?.image_uris?.normal || cardData.image_uris?.small || cardData.card_faces?.[0]?.image_uris?.small;
   if (img) img = img.split('?')[0];
   return img || '';
@@ -176,8 +162,7 @@ function changePerPage(value) {
     perPage = parseInt(value, 10);
   }
   currentPage = 1;
-  renderPage();
-  renderPagination();
+  applyFilters(false);
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -195,11 +180,11 @@ async function goToPage(page) {
 }
 
 function renderPage() {
-  localizationController?.abort();
   const container = document.getElementById("resultado");
   container.innerHTML = "";
 
   if (filteredCards.length === 0 && allCards.length > 0) {
+    void StorePrices.enrich([]);
     container.innerHTML = `
       <div class="no-filter-results">
         <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="1.5"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
@@ -225,37 +210,9 @@ function renderPage() {
     }
   });
 
-  void enrichVisiblePrices(pageCards);
-  void StorePrices.enrich(pageCards);
+  void StorePrices.enrich(pageCards, preparePrintings(pageCards));
+  renderQuoteControls();
 
-}
-
-async function loadLocalizedImagesForPage(pageCards) {
-  const lang = I18N.current;
-  if (lang === 'en') return;
-  const controller = new AbortController();
-  localizationController = controller;
-  // Let essential results paint before starting optional language requests.
-  await new Promise(resolve => setTimeout(resolve, 150));
-  const entries = pageCards.filter(card => card && !card._notFound);
-  let next = 0;
-  async function worker() {
-    while (!controller.signal.aborted && next < entries.length) {
-      const card = entries[next++];
-      try {
-        await fetchLocalizedCardData(card, lang, controller.signal);
-        if (controller.signal.aborted || I18N.current !== lang) return;
-        const url = getCardImageUrl(card, lang);
-        document.querySelectorAll('img[data-card-id]').forEach(image => {
-          if (image.dataset.cardId === card.id && url) image.src = url;
-        });
-      } catch (error) {
-        // An optional translation must never hide the card or keep an obsolete page loading.
-        if (CardData.isAbort(error) || error.status === 429) return;
-      }
-    }
-  }
-  await Promise.all([worker(), worker()]);
 }
 
 function renderPagination() {
@@ -263,7 +220,6 @@ function renderPagination() {
   const moreAvailable = hasMoreMain() && !pokemonSetDirectory;
   const navTop = document.getElementById("pageNav");
   const navBottom = document.getElementById("pageNavBottom");
-  const paginationBar = document.getElementById("paginationBar");
   const paginationBarBottom = document.getElementById("paginationBarBottom");
 
   if (totalPages <= 1 && !moreAvailable) {
@@ -357,6 +313,52 @@ function getCardTypeLine(card) {
   return card.type_line || (card.card_faces && card.card_faces[0] ? card.card_faces[0].type_line : '') || '';
 }
 
+let loadedOrder = null;
+function sortRetail(cards) {
+  const direction = activeSort === 'price-asc' ? 1 : -1;
+  const cents = new Map(cards.map(card => [card, StorePrices.main(card)?.priceCents]));
+  cards.sort((a, b) => {
+    const left = cents.get(a), right = cents.get(b);
+    if (left == null || right == null) return Number(left == null) - Number(right == null);
+    return direction * (left - right);
+  });
+}
+
+function renderQuoteControls() {
+  const anchor = document.getElementById('cardFiltersBar');
+  if (!anchor || pokemonSetDirectory) return;
+  let region = document.getElementById('quoteControls');
+  if (!region) {
+    region = document.createElement('div');
+    region.id = 'quoteControls';
+    anchor.after(region);
+  }
+  const cards = filteredCards.slice((currentPage - 1) * perPage, currentPage * perPage);
+  const filterParent = document.querySelector('#filterDrawer[open] .filter-drawer-body') || region;
+  StorePrices.filters(filterParent, cards, () => { loadedOrder = null; applyFilters(false); });
+  let note = region.querySelector('.price-scope');
+  if (!note) {
+    note = document.createElement('p');
+    note.className = 'price-scope';
+    const button = document.createElement('button');
+    button.className = 'btn-secondary';
+    button.type = 'button';
+    button.onclick = () => {
+      const loaded = allCards.filter(card => !card._notFound);
+      sortRetail(loaded);
+      loadedOrder = new Map(loaded.map((card, index) => [card, index]));
+      applyFilters();
+    };
+    note.append(document.createElement('span'), button);
+    region.append(note);
+  }
+  note.firstElementChild.textContent = I18N.t('quote_scope');
+  note.lastElementChild.textContent = I18N.t('quote_sort_loaded');
+  note.lastElementChild.hidden = filteredCards.length <= perPage;
+  note.hidden = activeSort === 'alpha' || !cards.length;
+  region.hidden = !cards.length;
+}
+
 function applyFilters(resetPage = true, preserveVisible = false) {
   const visibleBefore = filteredCards.slice((currentPage - 1) * perPage, currentPage * perPage);
   let result = [...allCards].filter(c => !c._notFound);
@@ -384,8 +386,6 @@ function applyFilters(resetPage = true, preserveVisible = false) {
         if (specificColors.some(c => cardColors.includes(c))) return true;
       }
 
-      if (specificColors.length === 0) return false;
-
       return false;
     });
   }
@@ -397,65 +397,65 @@ function applyFilters(resetPage = true, preserveVisible = false) {
     });
   }
 
-  if (activeSort === 'alpha') {
-    result.sort((a, b) => a.name.localeCompare(b.name));
-  } else if (activeSort === 'price-asc' || activeSort === 'price-desc') {
-    const direction = activeSort === 'price-asc' ? 1 : -1;
-    const prices = new Map(result.map(card => [card, StorePrices.main(card)?.value ?? direction * Infinity]));
-    result.sort((a, b) => direction * (prices.get(a) - prices.get(b)));
+  // Freeze page membership during background updates. A late quote on page 2
+  // must never silently move a card into page 1 after the user has left it.
+  const all = document.getElementById('perPageSelect')?.value === 'all';
+  if (activeSort === 'alpha') result.sort((a, b) => a.name.localeCompare(b.name));
+  else {
+    if (loadedOrder) result.sort((a, b) => (loadedOrder.get(a) ?? Infinity) - (loadedOrder.get(b) ?? Infinity));
+    const size = all ? Math.max(result.length, 1) : perPage;
+    for (let start = 0; start < result.length; start += size) {
+      const group = result.slice(start, start + size);
+      sortRetail(group);
+      result.splice(start, group.length, ...group);
+    }
   }
-
   filteredCards = [...result, ...notFound];
   if (resetPage) currentPage = 1;
   if (document.getElementById('perPageSelect')?.value === 'all') perPage = filteredCards.length || 45;
   currentPage = Math.min(currentPage, Math.max(1, Math.ceil(filteredCards.length / perPage)));
   const visibleAfter = filteredCards.slice((currentPage - 1) * perPage, currentPage * perPage);
-  if (!preserveVisible || !visibleBefore.length || visibleBefore.length !== visibleAfter.length || visibleAfter.some((card, index) => card !== visibleBefore[index])) renderPage();
+  if (preserveVisible && visibleBefore.length && visibleAfter.length === visibleBefore.length &&
+    visibleAfter.every(card => visibleBefore.includes(card))) {
+    // Move existing nodes so an open store list, image and keyboard focus survive the reorder.
+    const grid = document.getElementById('resultado');
+    const nodes = new Map(visibleBefore.map((card, index) => [card, grid.children[index]]));
+    const focused = document.activeElement;
+    const scroll = window.scrollY;
+    visibleAfter.forEach((card, index) => {
+      const node = nodes.get(card);
+      if (node && node !== grid.children[index]) grid.insertBefore(node, grid.children[index]);
+    });
+    if (focused && focused !== document.activeElement && focused.isConnected) focused.focus({ preventScroll: true });
+    if (window.scrollY !== scroll) window.scrollTo({ top: scroll, behavior: 'instant' });
+  } else renderPage();
   renderPagination();
   updateFilterUI();
 }
 
 function updateFilters() {
-  
-  activeRarityFilters = [];
-  activeColorFilters = [];
-  activeTypeFilters = [];
-
-  document.querySelectorAll('#filterRarity .filter-checkbox input:checked, #filterDrawer .filter-drawer-section:nth-child(2) .filter-checkbox input:checked').forEach(cb => {
-    if (!activeRarityFilters.includes(cb.value)) activeRarityFilters.push(cb.value);
-  });
-
-  document.querySelectorAll('#filterColor .filter-checkbox input:checked, #filterDrawer .filter-drawer-section:nth-child(3) .filter-checkbox input:checked').forEach(cb => {
-    if (!activeColorFilters.includes(cb.value)) activeColorFilters.push(cb.value);
-  });
-
-  document.querySelectorAll('#filterType .filter-checkbox input:checked, #filterDrawer .filter-drawer-section:nth-child(4) .filter-checkbox input:checked').forEach(cb => {
-    if (!activeTypeFilters.includes(cb.value)) activeTypeFilters.push(cb.value);
-  });
-
+  loadedOrder = null;
+  const selected = id => Array.from(document.querySelectorAll('#' + id + ' input:checked'), input => input.value);
+  activeRarityFilters = selected('filterRarity');
+  activeColorFilters = selected('filterColor');
+  activeTypeFilters = selected('filterType');
   return restartRemoteSearch();
 }
 
 function setFilterSort(sortType) {
-  if (activeSort === sortType) {
-    activeSort = 'price-desc';
-  } else {
-    activeSort = sortType;
-  }
-
-  document.querySelectorAll('#filterPrice .filter-option').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.value === activeSort);
-  });
-
-  document.querySelectorAll('#filterDrawer .filter-drawer-chip').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.value === activeSort);
-  });
-
-  return restartRemoteSearch();
+  if (!['price-asc', 'price-desc', 'alpha'].includes(sortType)) return;
+  activeSort = sortType;
+  loadedOrder = null;
+  closeFilterDropdowns();
+  applyFilters(false);
 }
 
 function clearAllFilters() {
+  const remote = activeRarityFilters.length + activeColorFilters.length + activeTypeFilters.length;
   activeSort = 'price-desc';
+  loadedOrder = null;
+  StorePrices.setPreference(CardData.game, 'condition', '');
+  StorePrices.setPreference(CardData.game, 'finish', '');
   activeRarityFilters = [];
   activeColorFilters = [];
   activeTypeFilters = [];
@@ -464,18 +464,15 @@ function clearAllFilters() {
     cb.checked = false;
   });
 
-  document.querySelectorAll('.filter-option, .filter-drawer-chip').forEach(btn => {
-    btn.classList.remove('active');
-  });
-
-  return restartRemoteSearch();
+  return remote ? restartRemoteSearch() : applyFilters();
 }
 
 function updateFilterUI() {
-  document.querySelectorAll('#filterPrice .filter-option, #filterDrawer .filter-drawer-chip').forEach(btn => {
+  renderQuoteControls();
+  document.querySelectorAll('#filterPrice .filter-option').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.value === activeSort);
   });
-  const totalActive = activeRarityFilters.length + activeColorFilters.length + activeTypeFilters.length + (activeSort !== 'price-desc' ? 1 : 0);
+  const totalActive = Object.keys(StorePrices.preference(CardData.game)).length + activeRarityFilters.length + activeColorFilters.length + activeTypeFilters.length + (activeSort !== 'price-desc' ? 1 : 0);
 
   const clearBtn = document.getElementById('filterClearBtn');
   if (clearBtn) clearBtn.style.display = totalActive > 0 ? 'flex' : 'none';
@@ -492,44 +489,65 @@ function updateFilterUI() {
   });
 }
 
+function closeFilterDropdowns() {
+  document.querySelectorAll('.filter-dropdown.open').forEach(dropdown => {
+    dropdown.classList.remove('open');
+    dropdown.querySelector('button').setAttribute('aria-expanded', 'false');
+  });
+}
+
 function toggleFilterDropdown(id) {
   const dropdown = document.getElementById(id);
   if (!dropdown) return;
-
   const wasOpen = dropdown.classList.contains('open');
-
-  document.querySelectorAll('.filter-dropdown.open').forEach(dd => {
-    dd.classList.remove('open');
-  });
-
+  closeFilterDropdowns();
   if (!wasOpen) {
     dropdown.classList.add('open');
+    dropdown.querySelector('button').setAttribute('aria-expanded', 'true');
   }
 }
 
-document.addEventListener('click', (e) => {
-  if (!e.target.closest('.filter-dropdown')) {
-    document.querySelectorAll('.filter-dropdown.open').forEach(dd => {
-      dd.classList.remove('open');
-    });
-  }
+document.addEventListener('click', event => {
+  if (!event.target.closest('.filter-dropdown') || event.target.closest('.filter-option')) closeFilterDropdowns();
+});
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape') return;
+  document.querySelector('.filter-dropdown.open .filter-dropdown-btn')?.focus();
+  closeFilterDropdowns();
 });
 
 function openFilterDrawer() {
   const drawer = document.getElementById('filterDrawer');
-  const overlay = document.getElementById('filterDrawerOverlay');
-  if (drawer) drawer.classList.add('open');
-  if (overlay) overlay.classList.add('open');
-  document.body.style.overflow = 'hidden';
+  if (!drawer || drawer.open) return;
+  closeFilterDropdowns();
+  // Reparent the actual controls. Selections and handlers survive rotation.
+  const filters = document.querySelector('.filters-desktop');
+  drawer.querySelector('.filter-drawer-body').append(filters);
+  const offers = document.querySelector('#quoteControls .quote-filters');
+  if (offers) filters.before(offers);
+  const headings = filters.querySelectorAll('.filter-dropdown-btn');
+  headings.forEach(button => { button.disabled = true; });
+  drawer.addEventListener('close', () => {
+    headings.forEach(button => { button.disabled = false; });
+    document.getElementById('cardFiltersBar').prepend(filters);
+    const choices = drawer.querySelector('.quote-filters');
+    if (choices) document.getElementById('quoteControls').prepend(choices);
+    const trigger = document.getElementById('filtersMobileBtn');
+    (trigger.offsetWidth ? trigger : filters.querySelector('button')).focus({ preventScroll: true });
+  }, { once: true });
+  drawer.showModal();
+  drawer.querySelector('.filter-drawer-body').scrollTop = 0;
 }
 
 function closeFilterDrawer() {
   const drawer = document.getElementById('filterDrawer');
-  const overlay = document.getElementById('filterDrawerOverlay');
-  if (drawer) drawer.classList.remove('open');
-  if (overlay) overlay.classList.remove('open');
-  document.body.style.overflow = '';
+  if (drawer?.open) drawer.close();
 }
+
+window.matchMedia?.('(min-width: 769px)').addEventListener('change', () => {
+  closeFilterDrawer();
+  closeFilterDropdowns();
+});
 
 function setGridLayout(layout) {
   currentLayout = layout;

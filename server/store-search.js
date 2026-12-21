@@ -1,6 +1,11 @@
 // Only these storefronts have been checked for CAD and single-card inventory.
-const priceStores = ['facetoface', 'silvergoblin', '401games', 'cardbrawlers', 'locallegends',
-  'houseofcards', 'deckoutgaming', 'mythicstore', 'altf4'];
+const directory = require('../data/stores.json');
+const priceStores = directory.filter(store => store.priceProvider === 'shopify').map(store => store.id);
+// The browser selects IDs. Only the local directory supplies an origin.
+const sources = priceStores.map(id => {
+  const store = directory.find(item => item.id === id);
+  return { ...store, origin: new URL(Object.values(store.searchUrlTemplate).find(Boolean)).origin };
+});
 const shopify = new Set([...priceStores, 'wizardtower']);
 // Keep the canonical Ajax routes. Select the Canadian storefront without
 // supplying a currency. The retailer must report the actual currency itself.
@@ -44,4 +49,4 @@ function searchPath(query) {
   return '/search/suggest.json?' + params;
 }
 
-module.exports = { priceStores, shopify, shopifyHeaders, searchTerms, searchPath, validHandle };
+module.exports = { priceStores, sources, shopify, shopifyHeaders, searchTerms, searchPath, validHandle };

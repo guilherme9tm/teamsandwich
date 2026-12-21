@@ -1,4 +1,10 @@
-# Team Sandwich — MTG Card Fetcher
+# Team Sandwich — Catálogo de cartas
+
+## Preços e navegação móvel · 21/12/2026
+
+Magic, Pokémon, Yu-Gi-Oh! e One Piece usam o mesmo comparador de lojas em CAD. As ofertas vêm das lojas selecionadas, com condição, acabamento, disponibilidade e horário quando informados. A ordenação por preço ocorre por página. O botão para ordenar as cartas carregadas reúne as páginas já obtidas. Referências de mercado ficam separadas das cotações de varejo.
+
+Use `npm start` para disponibilizar a API de preços. Consulte a [auditoria de preços e mobile](AUDITORIA_PRECIFICACAO_MOBILE.md), a [configuração e validação com Playwright](docs/Setup.md) e a [arquitetura](docs/Architecture.md).
 
 ## Cadastro, login e Meus Decks
 
@@ -15,7 +21,7 @@ npm start
 
 Abra `http://127.0.0.1:5500`. Para torneios Magic, configure `TOPDECK_API_KEY` em `.env` usando `.env.example`; a chave permanece no servidor. Catálogos e torneios Pokémon públicos funcionam sem chave. Node 22.13+ (24 recomendado); sem banco local e sem build; contas e listas usam Supabase gerenciado.
 
-Validação: `npm run check`, `npm test` e, opcionalmente, `npm run test:live`. Os testes jsdom verificam comportamentos, sem substituir uma revisão visual real. A validação autenticada TopDeck e a revisão visual ficaram pendentes por falta de chave e bloqueio da automação do navegador.
+Execute `npm run check` e `npm test` localmente. A verificação opcional `npm run test:live` usa serviços públicos. O roteiro visual separado cobre Chrome e WebKit com dados simulados. A validação autenticada da TopDeck depende de chave própria.
 
 Documentação atual: [Arquitetura](docs/Architecture.md), [Fontes](docs/DataSources.md), [Funcionalidades](docs/Features.md), [Execução](docs/Setup.md) e [Alterações/limitações](docs/Changes.md). As seções originais abaixo são mantidas como histórico da versão anterior; os documentos novos descrevem o estado atual.
 

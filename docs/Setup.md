@@ -29,6 +29,15 @@ Variáveis:
 | `PORT` | `5500` | Porta HTTP |
 | `HOST` | `127.0.0.1` | Interface do servidor local |
 | `TOPDECK_API_KEY` | vazio | Chave de leitura da TopDeck, exclusiva do servidor |
+| `STORE_TIMEOUT_MS` | 8000 | Tempo máximo de uma tentativa HTTP |
+| `STORE_DEADLINE_MS` | 25000 | Limite da coleta de uma carta, incluindo filas |
+| `STORE_INTERVAL_MS` | 500 | Intervalo mínimo entre inícios no mesmo domínio |
+| `STORE_RETRIES` | 1 | Novas tentativas para falhas transitórias, de 0 a 3 |
+| `STORE_TTL_OFFER_MS` | 600000 | Validade máxima da oferta no servidor |
+| `STORE_TTL_EMPTY_MS` | 60000 | Validade de busca e resultado sem ofertas |
+| `STORE_TTL_FAILURE_MS` | 15000 | Pausa após falha, sujeita ao Retry-After da origem |
+
+A configuração fica em `server/store-prices.js`. O navegador limita a validade pela coleta original, pelos padrões de `js/offer-model.js` e por `expiresAt` do servidor. Aumentar o TTL do servidor não amplia o limite local. O cliente espera até 35 segundos por requisição. Mantenha a coleta abaixo desse teto.
 
 Obtenha a chave no [portal de desenvolvedores TopDeck](https://topdeck.gg/docs/tournaments-v2) e preencha `.env` localmente. Não a coloque em HTML, JavaScript de navegador, parâmetros de URL ou Git. Reinicie o servidor ao mudar variáveis. `.env` e `node_modules` são ignorados. O servidor disponibilizado é de desenvolvimento; qualquer publicação exige hospedagem HTTPS apropriada e aplicação das condições das fontes.
 
@@ -42,7 +51,7 @@ Para manter o fluxo original, Live Server ou outro servidor estático também fu
 python -m http.server 5500
 ```
 
-Esse modo não disponibiliza contas, login ou o proxy TopDeck. Não execute ambos os servidores na mesma porta.
+Esse modo não disponibiliza contas, login, cotações de lojas ou o proxy TopDeck. Não execute ambos os servidores na mesma porta.
 
 Entradas úteis:
 
@@ -67,7 +76,19 @@ npm run test:live
 
 ## Verificação visual
 
-A revisão visual posterior à entrega inicial utilizou a prévia integrada do VS Code em larguras ampla e estreita. Foram revisados home, catálogo, detalhes e navegação competitiva. Para ampliar a validação, conferir também 360, 768 e 1440 px, foco/teclado, troca de idioma e preview de impressão. Abrir uma impressão sem USD normal e confirmar que o preço de outra impressão não aparece como seu valor. O bloqueio do acesso direto ao Chrome registrado na primeira entrega não impediu a revisão posterior pela prévia integrada.
+Para repetir a verificação sem modificar as dependências do projeto, use Chrome instalado e Playwright com WebKit em uma pasta separada. Os comandos abaixo usam PowerShell.
+
+```powershell
+$playwrightDir = Join-Path $env:TEMP 'teamsandwich-browser'
+npm install --prefix $playwrightDir --no-save playwright
+$env:NODE_PATH = Join-Path $playwrightDir 'node_modules'
+& (Join-Path $env:NODE_PATH '.bin\playwright.cmd') install webkit
+node scripts/browser-check.js
+```
+
+O roteiro intercepta os pedidos HTTP, incluindo sessão e biblioteca, e carrega os arquivos locais. Ele grava capturas e métricas em `.preview/audit/after`. Use `--quick` para 320 × 568 ou `--chrome` para um único motor. Para comparar outra revisão extraída em pasta separada, indique essa pasta em `BROWSER_ROOT`, defina `BROWSER_OUTPUT` para uma pasta diferente e use `--baseline`. Esse modo registra os problemas iniciais sem exigir os controles novos.
+
+O comando opcional `node scripts/audit-sources.js` consulta as nove vitrines, YGOPRODeck, OPTCG e Bank of Canada. Cada linha JSON registra um resultado ou erro. A primeira carta encontrada serve para conferir o formato da resposta. A confirmação da impressão exige o comparador de inventário. Evite repetir as sondagens em sequência. Veja os [resultados e limites](../AUDITORIA_PRECIFICACAO_MOBILE.md).
 
 ## Solução de problemas
 

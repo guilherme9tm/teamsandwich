@@ -8,8 +8,24 @@ const { createYugiohImages } = require('./server/yugioh-images.js');
 const { createStoreLinks } = require('./server/store-links.js');
 const { createPokemonData } = require('./server/pokemon-data.js');
 
+const storeIds = new Set(require('./data/stores.json').map(store => store.id));
+function storeQuery(params) {
+  const limits = { game: 10, name: 200, set: 160, setCode: 40, number: 40, rarity: 100,
+    printingId: 240, condition: 6, finish: 24, art: 40, edition: 24, language: 12 };
+  const card = {};
+  for (const [key, max] of Object.entries(limits)) {
+    const value = (params.get(key) || '').trim();
+    if (value.length > max || /[\x00-\x1f]/.test(value)) return;
+    if (value) card[key] = value;
+  }
+  if (!['mtg', 'pokemon', 'yugioh', 'onepiece'].includes(card.game) || !card.name) return;
+  if (card.setCode && !/^[A-Za-z0-9][A-Za-z0-9.-]*$/.test(card.setCode)) return;
+  if (['condition', 'finish', 'art', 'edition', 'language'].some(key => card[key] && !/^[a-z-]+$/i.test(card[key]))) return;
+  return card;
+}
+
 function createServer({ apiKey = process.env.TOPDECK_API_KEY, fetchImpl = fetch, root = __dirname, auth = {} } = {}) {
-  const storeLinks = createStoreLinks({ fetchImpl });
+  const storeLinks = createStoreLinks({ fetchImpl, json: (...args) => storePrices.json(...args) });
   const storePrices = createStorePrices({ fetchImpl, rememberProducts: storeLinks.remember });
   const yugiohImages = createYugiohImages({ root, fetchImpl });
   const pokemonData = createPokemonData({ fetchImpl });
@@ -58,9 +74,8 @@ function createServer({ apiKey = process.env.TOPDECK_API_KEY, fetchImpl = fetch,
       if (request.method !== 'GET' && request.method !== 'HEAD') return json(response, 405, { error: 'methodNotAllowed' });
       if (url.pathname.startsWith('/api/pokemon/')) return json(response, 200, await pokemonData(url.pathname.slice('/api/pokemon'.length), url.search.slice(1)));
       if (url.pathname === '/api/store-link') {
-        const card = Object.fromEntries(['game', 'name', 'set', 'setCode', 'number', 'rarity'].map(key => [key, (url.searchParams.get(key) || '').trim()]));
-        if (card.setCode && !/^[A-Za-z0-9][A-Za-z0-9.-]{0,39}$/.test(card.setCode)) return json(response, 400, { error: 'invalidQuery' });
-        if (!['mtg', 'pokemon', 'yugioh', 'onepiece'].includes(card.game) || !card.name || card.name.length > 200 || card.set.length > 160 || card.number.length > 40 || card.rarity.length > 100) return json(response, 400, { error: 'invalidQuery' });
+        const card = storeQuery(url.searchParams);
+        if (!card) return json(response, 400, { error: 'invalidQuery' });
         const result = await storeLinks(url.searchParams.get('store'), card);
         if (!result.direct) {
           const params = new URLSearchParams({ game: card.game, name: card.name, storeUnavailable: url.searchParams.get('store') });
@@ -81,9 +96,13 @@ function createServer({ apiKey = process.env.TOPDECK_API_KEY, fetchImpl = fetch,
       }
       if (url.pathname === '/api/store-price') {
         const collection = url.searchParams.get('collection') === '1';
-        const card = Object.fromEntries(['game', 'name', 'set', 'setCode', 'number', 'rarity'].map(key => [key, (url.searchParams.get(key) || '').trim()]));
-        if (card.setCode && !/^[A-Za-z0-9][A-Za-z0-9.-]{0,39}$/.test(card.setCode)) return json(response, 400, { error: 'invalidQuery' });
-        if (!['mtg', 'pokemon', 'yugioh', 'onepiece'].includes(card.game) || !card.name || card.name.length > 200 || card.set.length > 160 || card.number.length > 40 || card.rarity.length > 100) return json(response, 400, { error: 'invalidQuery' });
+        const card = storeQuery(url.searchParams);
+        if (!card) return json(response, 400, { error: 'invalidQuery' });
+        const stores = url.searchParams.has('stores') ? [...new Set(url.searchParams.get('stores').split(',').filter(Boolean))] : undefined;
+        if (stores?.some(id => !storeIds.has(id)) || url.searchParams.has('url')) return json(response, 400, { error: 'invalidQuery' });
+        const controller = new AbortController();
+        response.once('close', () => { if (!response.writableEnded) controller.abort(); });
+        const options = { stores, signal: controller.signal };
         if (url.searchParams.get('stream') === '1' && request.method === 'GET') {
           response.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store',
             'X-Content-Type-Options': 'nosniff', 'X-Accel-Buffering': 'no' });
@@ -104,12 +123,12 @@ function createServer({ apiKey = process.env.TOPDECK_API_KEY, fetchImpl = fetch,
               timer = setTimeout(() => { timer = null; publish(latest); }, 60);
             }
           };
-          try { publish(await storePrices(card, update, collection)); }
+          try { publish(await storePrices(card, update, collection, options)); }
           catch { publish({ error: 'sourceUnavailable', complete: true }); }
           finally { clearTimeout(timer); }
           return response.end();
         }
-        return json(response, 200, await storePrices(card, undefined, collection));
+        return json(response, 200, await storePrices(card, undefined, collection, options));
       }
       if (url.pathname === '/api/topdeck/tournaments') {
         const page = Math.max(1, Math.min(1000, Number.parseInt(url.searchParams.get('page'), 10) || 1));
@@ -144,6 +163,7 @@ function createServer({ apiKey = process.env.TOPDECK_API_KEY, fetchImpl = fetch,
       response.writeHead(200, { 'Content-Type': `${types[path.extname(resolved)] || 'application/octet-stream'}; charset=utf-8`, 'X-Content-Type-Options': 'nosniff' });
       response.end(request.method === 'HEAD' ? undefined : data);
     } catch (error) {
+      if (response.destroyed) return;
       json(response, error.code === 'ENOENT' ? 404 : error.status || 502, { error: ['topdeckConfiguration', 'rateLimited', 'sourceBusy'].includes(error.message) ? error.message : 'sourceUnavailable' });
     }
   });

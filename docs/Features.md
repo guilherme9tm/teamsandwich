@@ -8,19 +8,19 @@ Cadastro com e-mail, senha e confirmação; login, renovação de sessão e saí
 
 `card.html` inicia automaticamente o catálogo do jogo selecionado, sem botão de carga inicial. Pesquisa por nome e coleção, autocomplete, importação TXT, seleção de lojas, grade/lista, filtros e paginação existentes continuam disponíveis. Ao avançar além das cartas carregadas, a paginação busca o próximo lote automaticamente, sem botão `Load more cards` e sem baixar todo o catálogo antecipadamente. Skeleton e estado `aria-busy` acompanham a primeira consulta; falhas oferecem repetição sem recarregar o documento.
 
-Cards priorizam a imagem, preço normal CAD, coleção/número e dois ícones junto ao preço: lojas e wishlist. O nome abaixo da imagem foi removido; ele permanece no texto alternativo e no rótulo do link da imagem, que abre os detalhes. A grade padrão usa colunas de no mínimo 180 px, três colunas em telas intermediárias e duas no breakpoint móvel. As ações podem quebrar de linha em larguras menores sem cortar o preço ou os botões. O cabeçalho e os links de navegação também permitem quebra no celular. Imagens ausentes mantêm um placeholder com a mesma proporção. Os filtros Magic atuam sobre resultados carregados; Pokémon tem categoria própria e não exibe filtros de cores/tipos Magic. Seus preços são enriquecidos apenas na página visível. Ordenações locais consideram os dados recuperados até aquele momento.
+O catálogo mostra a imagem, a cotação, a loja, a condição e o acabamento disponíveis. As ações de loja e wishlist permanecem acessíveis em duas colunas no celular. Os quatro jogos compartilham a ordenação por preço CAD. O painel móvel usa os controles do desktop, incluindo condição e acabamento conforme a oferta. A ordenação automática preserva as cartas de cada página. Use o botão de ordenar as cartas carregadas para reagrupá-las com os preços já obtidos.
 
-Os dois botões do cabeçalho têm estado exclusivo `aria-pressed`. Magic é o padrão; a URL preserva o jogo entre catálogo, detalhes e competitivo. Pokémon foi habilitado após consulta real de busca, detalhes, imagens e correspondência de impressão. Sem adaptador registrado, seu botão fica desabilitado. Falha temporária da fonte é apresentada como erro recuperável.
+Os botões de jogo do cabeçalho têm estado exclusivo `aria-pressed`. Magic é o padrão; a URL preserva o jogo entre catálogo, detalhes e competitivo. Pokémon foi habilitado após consulta real de busca, detalhes, imagens e correspondência de impressão. Sem adaptador registrado, seu botão fica desabilitado. Falha temporária da fonte é apresentada como erro recuperável.
 
 ## Detalhes e preços
 
 O catálogo Pokémon abre por coleções: uma grade pesquisável por nome/código leva a `card.html?game=pokemon&set=...`. Dentro da coleção, o seletor permite trocar de set e combinar a categoria; a consulta remota usa `set.id` para não misturar edições. O título mostra o nome da coleção. Pesquisas globais por nome continuam abrangendo todos os sets, com opção de restringir pelo seletor. Importações de decks não são convertidas em navegação por coleção.
 
-O ID da impressão determina imagem, nome, regras, mana quando aplicável, raridade, coleção, número e legalidade. O painel principal especifica CAD normal e fonte. Datas de atualização de mercado são distintas da data de consulta; atualização ausente é declarada.
+O ID da impressão determina imagem, nome, regras, mana quando aplicável, raridade, coleção, número e legalidade. A cotação principal prioriza a impressão exata em estoque nas lojas selecionadas. A tela indica a loja, os atributos disponíveis, o horário da coleta e eventuais falhas. Uma correspondência apenas de edição recebe o rótulo de aproximação.
 
-Valores foil/etched e os mercados são separados e identificados. USD/EUR são convertidos para estimativas em CAD com a taxa diária do Bank of Canada; TIX permanece uma unidade digital. Uma impressão sem preço normal permanece indisponível, mesmo que existam valores foil ou de outra edição. Não há conversão fixa ou preço estimado apresentado como cotação real. A comparação por edição carrega automaticamente e permite navegar para outra impressão. Galeria e carregamento adicional continuam disponíveis.
+A seleção inicial permite o menor preço entre as condições e acabamentos compatíveis. Filtros específicos exigem confirmação do atributo. Uma faixa, um produto esgotado e uma referência de mercado ficam fora da disputa pelo menor preço.
 
-A seção “Store availability” fica imediatamente abaixo do painel de preço, inclusive no celular. Cada logo é o link para a pesquisa da carta na loja, sem texto “View price”. O aplicativo não consulta estoque ao vivo. A paleta verde anterior voltou a ser usada em todas as páginas.
+As lojas aparecem abaixo do preço. O link aponta para a variante confirmada ou para a busca permitida da loja. A ausência de cotação não comprova falta de estoque.
 
 Em Pokémon, cartas de mesmo nome podem ter efeitos distintos. A seção as identifica como cartas relacionadas por nome, sem alegar equivalência de reimpressão. Só são mostrados preços com associação explícita de variante/mercado.
 
@@ -40,7 +40,7 @@ O visualizador de decklists apresenta jogador, arquétipo, campeonato, colocaç�
 
 O parser aceita `4 Card Name`, identificadores Arena `4 Card Name (SET) 123` e, em Pokémon, `4 Card Name SET 123` com cabeçalhos contados de Pokémon/Trainer/Energy. Nomes e códigos não reconhecidos permanecem indisponíveis; não são associados por aproximação a outra impressão.
 
-A estimativa utiliza preços CAD normais disponíveis. O total só é denominado estimativa total quando todas as cópias foram precificadas; caso contrário, aparece subtotal parcial com cobertura `cópias com preço / cópias totais`. Uma edição explicitamente informada não é substituída por outra. Em listas sem impressão, a interface informa o uso de edição representativa. URLs externas são abertas na origem e não convertidas em snapshots históricos fictícios.
+A estimativa das listas importadas e de Meus Decks usa referências de mercado em CAD, com os acabamentos normal, foil ou etched conforme a lista. As classificações publicadas permanecem separadas das estimativas locais. O total só é denominado estimativa total quando todas as cópias foram precificadas; caso contrário, aparece subtotal parcial com cobertura `cópias com preço / cópias totais`. Uma edição explicitamente informada não é substituída por outra. Em listas sem impressão, a interface informa o uso de edição representativa. URLs externas são abertas na origem e não convertidas em snapshots históricos fictícios.
 
 ## Análise competitiva
 

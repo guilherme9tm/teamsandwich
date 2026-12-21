@@ -1,6 +1,7 @@
 [
   {
     "id": "facetoface",
+    "priceProvider": "shopify",
     "name": "Face to Face Games",
     "city": "Toronto",
     "province": "ON",
@@ -164,6 +165,7 @@
   },
   {
     "id": "silvergoblin",
+    "priceProvider": "shopify",
     "name": "Silver Goblin",
     "city": "Montreal",
     "province": "QC",
@@ -183,6 +185,7 @@
   },
   {
     "id": "altf4",
+    "priceProvider": "shopify",
     "name": "Alt F4",
     "city": "Montreal",
     "province": "QC",
@@ -223,6 +226,7 @@
   },
   {
     "id": "mythicstore",
+    "priceProvider": "shopify",
     "name": "Boutique Mythic",
     "city": null,
     "province": "QC",
@@ -322,6 +326,7 @@
   },
   {
     "id": "cardbrawlers",
+    "priceProvider": "shopify",
     "name": "Card Brawlers",
     "city": "Montreal",
     "province": "QC",
@@ -364,6 +369,7 @@
   },
   {
     "id": "401games",
+    "priceProvider": "shopify",
     "name": "401 Games",
     "city": "Toronto",
     "province": "ON",
@@ -566,6 +572,7 @@
   },
   {
     "id": "locallegends",
+    "priceProvider": "shopify",
     "name": "Local Legends Cards & Collectibles",
     "city": null,
     "province": null,
@@ -589,6 +596,7 @@
   },
   {
     "id": "deckoutgaming",
+    "priceProvider": "shopify",
     "name": "Deck Out Gaming",
     "city": null,
     "province": null,
@@ -667,6 +675,7 @@
   },
   {
     "id": "houseofcards",
+    "priceProvider": "shopify",
     "name": "House of Cards",
     "city": "Vancouver",
     "province": "BC",

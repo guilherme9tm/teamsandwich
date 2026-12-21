@@ -17,15 +17,16 @@ const OnePieceCards = (() => {
     const fallback = ['sets', 'decks'].includes(family) && /^(?:OP|ST|EB|PRB|PEB)\d{2}-\d{3}(?:_p\d+)?$/.test(card.card_image_id)
       ? `https://en.onepiece-cardgame.com/images/cardlist/card/${card.card_image_id}.png` : null;
     // OPTCG's market prices are TCGplayer USD, scoped to this exact artwork.
-    const rawPrice = card.market_price;
-    const priceRecords = rawPrice != null && rawPrice !== '' && Number.isFinite(Number(rawPrice)) && Number(rawPrice) > 0
-      ? [{ printingId: id, currency: 'USD', variant: 'normal', market: 'TCGplayer', value: Number(rawPrice), source: 'optcgapi', updatedAt: card.date_scraped || null }]
+    const value = ProviderClient.referencePrice(card.market_price);
+    const priceRecords = value != null
+      ? [{ printingId: id, currency: 'USD', variant: 'normal', market: 'TCGplayer', value, source: 'optcgapi',
+        artworkId: card.card_image_id, fetchedAt: card._retrievedAt || null, updatedAt: card.date_scraped || null }]
       : [];
     return CardData.normalizeCard({ id, game: 'onepiece', source: 'optcgapi', name: card.card_name,
       collection: { id: setId, name: card.set_name || card.structure_deck_name || card.deck_name || null }, number: card.card_set_id || null,
       rarity: card.rarity || null, images: image || fallback ? { normal: image || fallback, ...(image && fallback ? { fallback } : {}) } : {}, prices: {},
-      fetchedAt: new Date().toISOString(), priceUpdatedAt: card.date_scraped || null,
-      metadata: { family, lang: 'en', collectionImage: /^assets\/images\/onepiece\/sets\/[A-Z0-9-]+\.(?:png|jpg|webp)$/.test(setImage || '') ? setImage : 'assets/images/onepiece/logo.png', type_line: card.card_type || '', oracle_text: card.card_text || '',
+      fetchedAt: card._retrievedAt || null, priceUpdatedAt: card.date_scraped || null,
+      metadata: { family, artworkId: card.card_image_id, lang: 'en', collectionImage: /^assets\/images\/onepiece\/sets\/[A-Z0-9-]+\.(?:png|jpg|webp)$/.test(setImage || '') ? setImage : 'assets/images/onepiece/logo.png', type_line: card.card_type || '', oracle_text: card.card_text || '',
         power: card.card_power, life: card.life, cost: card.card_cost, color: card.card_color,
         reportedPrice: { printingId: id, market: card.market_price ?? null, inventory: card.inventory_price ?? null, currency: 'USD' }, priceRecords } });
   }
@@ -101,8 +102,10 @@ const OnePieceCards = (() => {
       async collection(entries, settings) {
         return ProviderClient.collection(entries, async (entry, options) => {
           if (!entry.set || !entry.number) return named(entry.name, options);
-          const result = await search({ set: entry.set, query: entry.name, perPage: 75, ...options });
-          const matches = result.cards.filter(card => card.number === entry.number && card.name === entry.name);
+          const set = entry.set.toUpperCase();
+          const result = await search({ set, query: entry.name, perPage: 75, ...options });
+          const matches = result.cards.filter(card => card.collection.id === set && card.number === entry.number
+            && card.name.toLowerCase() === entry.name.toLowerCase() && (!entry.artworkId || entry.artworkId === card.metadata.artworkId));
           return matches.length === 1 ? matches[0] : null;
         }, settings);
       },

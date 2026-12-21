@@ -3,7 +3,7 @@
 
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title data-i18n="detailPageTitle">Détails de la Carte — TEAM SANDWICH</title>
   <meta name="description" data-i18n-content="siteDescription" content="Détails, effets et comparaison des prix en magasin pour les cartes MTG">
   <link rel="icon" href="assets/icons/favicon.ico">
@@ -21,14 +21,12 @@
 
   <div class="app-container" id="appContainer">
 
-    <aside class="sidebar collapsed" id="sidebar"></aside>
-
-    <div class="menu-overlay" id="menuOverlay" onclick="toggleSidebarMobile()"></div>
+    <dialog class="sidebar" id="sidebar" data-i18n-aria="navigation"></dialog>
 
     <div class="main-layout" id="mainLayout">
 
       <header class="header" id="header">
-        <button class="hamburger-btn" id="hamburgerBtn" onclick="toggleSidebarMobile()" data-i18n-aria="openMenu" aria-label="Open menu">
+        <button class="hamburger-btn" id="hamburgerBtn" aria-controls="sidebar" aria-haspopup="dialog" onclick="toggleSidebarMobile()" data-i18n-aria="openMenu" aria-label="Open menu">
           <span></span><span></span><span></span>
         </button>
 
@@ -38,7 +36,7 @@
 
         <div class="header-search-container">
           <div class="search-input-wrapper">
-            <input type="text" id="headerSearchInput" class="search-input" data-i18n="searchPlaceholder"
+            <input type="text" id="headerSearchInput" data-i18n-aria="searchPlaceholder" class="search-input" data-i18n="searchPlaceholder"
               placeholder="Rechercher une carte, collection, numéro...">
             <button data-i18n-aria="clear" class="search-clear-btn" id="searchClearBtn" onclick="clearHeaderSearch()">&times;</button>
             <button data-i18n-aria="search" class="search-btn" id="searchSubmitBtn" onclick="submitHeaderSearch()">
@@ -60,10 +58,7 @@
           </select>
         </div>
 
-        <div class="user-actions" id="headerUserActions">
-          <button class="btn-login-header" onclick="openLoginModal()" data-i18n="login">Connexion</button>
-          <button class="btn-signup-header" onclick="openSignupModal()" data-i18n="signup">S'inscrire</button>
-        </div>
+        <div class="user-actions" id="headerUserActions"></div>
       </header>
 
       <main class="card-detail-main">
@@ -93,11 +88,10 @@
     </div>
   </div>
 
-  <div class="collections-modal-overlay" id="collectionsModalOverlay" onclick="closeCollectionsModal()"></div>
-  <div class="collections-modal" id="collectionsModal">
+  <dialog class="collections-modal" id="collectionsModal" data-i18n-aria="allCollections">
     <div class="collections-modal-header">
       <h2 data-i18n="allCollections">Toutes les Collections</h2>
-      <button class="modal-close-btn" onclick="closeCollectionsModal()">&times;</button>
+      <button class="modal-close-btn" data-i18n-aria="close" onclick="closeCollectionsModal()">&times;</button>
     </div>
     <div class="collections-modal-toolbar">
       <div class="collections-search-wrapper">
@@ -120,7 +114,7 @@
     <div class="collections-modal-body">
       <div class="collections-grid" id="collectionsGrid"></div>
     </div>
-  </div>
+  </dialog>
 
   <dialog id="artsDialog" class="arts-dialog" aria-labelledby="artsTitle">
     <div class="arts-dialog-header">
@@ -130,29 +124,6 @@
     <div id="artsGrid" class="arts-grid"></div>
     <div id="artsStatus" class="arts-status" role="status" aria-live="polite"></div>
   </dialog>
-  <div class="modal-overlay" id="authModalOverlay" onclick="closeAuthModals()"></div>
-  <div class="auth-modal" id="loginModal">
-    <button class="modal-close-btn" onclick="closeAuthModals()">&times;</button>
-    <h2 data-i18n="modalLoginTitle">Connexion à votre compte</h2>
-    <form id="loginForm" onsubmit="handleLoginSubmit(event)">
-      <div class="input-group"><input type="email" id="loginEmail" autocomplete="email" required data-i18n="emailPlaceholder" placeholder="Adresse e-mail"></div>
-      <div class="input-group"><input type="password" id="loginPassword" autocomplete="current-password" required data-i18n="passwordPlaceholder" placeholder="Mot de passe"></div>
-      <button type="submit" class="btn-primary auth-submit-btn" data-i18n="modalLoginBtn">Se connecter</button>
-    </form>
-    <p class="auth-switch" onclick="switchToSignup(event)"><a href="#" data-i18n="dontHaveAccount">Pas encore de compte ? S'inscrire</a></p>
-  </div>
-  <div class="auth-modal" id="signupModal">
-    <button class="modal-close-btn" onclick="closeAuthModals()">&times;</button>
-    <h2 data-i18n="modalSignupTitle">Créer un compte</h2>
-    <form id="signupForm" onsubmit="handleSignupSubmit(event)">
-      <div class="input-group"><input type="text" id="signupUsername" autocomplete="nickname" required data-i18n="usernamePlaceholder" placeholder="Nom d'utilisateur"></div>
-      <div class="input-group"><input type="email" id="signupEmail" autocomplete="email" required data-i18n="emailPlaceholder" placeholder="Adresse e-mail"></div>
-      <div class="input-group"><input type="password" id="signupPassword" autocomplete="new-password" required data-i18n="passwordPlaceholder" placeholder="Mot de passe"></div>
-      <button type="submit" class="btn-primary auth-submit-btn" data-i18n="modalSignupBtn">S'inscrire</button>
-    </form>
-    <p class="auth-switch" onclick="switchToLogin(event)"><a href="#" data-i18n="alreadyHaveAccount">Vous avez déjà un compte ? Se connecter</a></p>
-  </div>
-
   <script src="js/storage.js"></script>
   <script src="js/card-data.js"></script>
   <script src="js/pokemon-provider.js"></script>
@@ -160,6 +131,7 @@
   <script src="js/yugioh-provider.js"></script>
   <script src="js/onepiece-provider.js"></script>
   <script src="js/prices.js"></script>
+  <script src="js/offer-model.js"></script>
   <script src="js/store-prices.js"></script>
   <script src="js/deck-import.js"></script>
   <script src="js/i18n.js"></script>

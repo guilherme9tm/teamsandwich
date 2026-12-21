@@ -35,6 +35,14 @@ function renderLoadControls() {
   } else if (isLoadingCards && !allCards.length) message.textContent = I18N.t('loading');
   else if (!allCards.length && !hasMoreMain() && !sideboardEntries.length) message.textContent = I18N.t('emptyResults');
   if (message.textContent) controls.appendChild(message);
+  if (importMode && (mainEntries.length || sideboardEntries.length)) {
+    const entries = [...mainEntries, ...sideboardEntries];
+    const resolved = new Map(allCards.map(card => [card._deck, card]));
+    const subtotal = document.createElement('p');
+    subtotal.className = 'market-reference';
+    subtotal.textContent = CardPrices.formatEstimate(CardPrices.estimate(entries, entries.map(entry => resolved.get(entry))));
+    controls.append(subtotal);
+  }
   if (fuzzySuggestion) {
     const suggestion = document.createElement('p'); suggestion.textContent = `${I18N.t('didYouMean')} ${fuzzySuggestion}?`; controls.append(suggestion);
   }
@@ -116,7 +124,11 @@ async function loadNextCards() {
       nextRemotePage = result.nextPage;
       remoteTotal = result.total;
       const knownIds = new Set(allCards.map(card => card.id));
-      appendCards(result.cards.filter(card => !knownIds.has(card.id)).map(CardData.toView));
+      appendCards(result.cards.filter(card => {
+        if (knownIds.has(card.id)) return false;
+        knownIds.add(card.id);
+        return true;
+      }).map(CardData.toView));
     }
   }, loadNextCards);
 }
@@ -124,8 +136,8 @@ async function loadNextCards() {
 function remoteSearchOptions() {
   return { query: typeof Lands !== 'undefined' && Lands.active ? Lands.query() : (resolvedSearchName ? `!"${resolvedSearchName.replaceAll('"', '')}"` : CardData.normalizeQuery(searchParams.get('name'))),
     set: typeof Lands !== 'undefined' && Lands.active ? null : searchParams.get('set'), category: searchParams.get('category'),
-    filters: { rarity: activeRarityFilters, color: activeColorFilters, type: activeTypeFilters }, sort: activeSort,
-    perPage: Math.min(perPage, 75), page: nextRemotePage, signal: searchController.signal };
+    filters: { rarity: activeRarityFilters, color: activeColorFilters, type: activeTypeFilters },
+    perPage: 45, page: nextRemotePage, signal: searchController.signal };
 }
 
 function prefetchNextCards() {
@@ -142,6 +154,8 @@ async function restartRemoteSearch() {
   searchController.abort();
   if (isLoadingCards) { pendingSearchReset = true; return; }
   searchController = new AbortController();
+  void StorePrices.enrich([]);
+  loadedOrder = null;
   allCards = []; filteredCards = []; currentPage = 1; nextRemotePage = 1; remoteTotal = null;
   await loadNextCards();
 }
@@ -272,11 +286,12 @@ async function initSearch() {
       competitionImport = stored.fromCompetition === true;
       mainEntries = deck.entries.filter(entry => entry.section !== 'sideboard');
       sideboardEntries = deck.entries.filter(entry => entry.section === 'sideboard');
+      void CardPrices.ready.then(renderLoadControls);
     } catch (error) { loadError = error; renderLoadControls(); return; }
   }
   if (typeof Lands !== 'undefined') Lands.init();
   if (CardData.game !== 'mtg') {
-    document.querySelectorAll('.filter-dropdown:not(:first-child), .filters-mobile-btn').forEach(element => { element.hidden = true; });
+    document.querySelectorAll('#filterRarity, #filterColor, #filterType').forEach(element => { element.hidden = true; });
     if (!importMode) await initPokemonSets();
   }
   if (pokemonSetDirectory) return;
@@ -289,7 +304,7 @@ async function initSearch() {
   if (!allCards.length) document.getElementById('resultado').replaceChildren();
 }
 
-window.addEventListener('pagehide', () => { searchController.abort(); localizationController?.abort(); priceController?.abort(); });
+window.addEventListener('pagehide', () => { searchController.abort(); priceController?.abort(); });
 window.addEventListener('pageshow', event => {
   if (!event.persisted) return;
   searchController = new AbortController();

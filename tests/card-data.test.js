@@ -29,7 +29,7 @@ test('automatic catalog queries are bounded to the first remote page', async () 
   const provider = CardData.createMtgProvider({ request: async request => { requestPath = request; return { data: [card], total_cards: 300, has_more: true }; } });
   const result = await provider.search(); assert.equal(result.cards.length, 1); assert.equal(result.nextPage, 2);
   const params = new URLSearchParams(requestPath.split('?')[1]); assert.equal(params.get('page'), '1'); assert.equal(params.get('q'), 'game:paper');
-  assert.equal(params.get('order'), 'usd'); assert.equal(params.get('dir'), 'desc');
+  assert.equal(params.get('order'), 'name'); assert.equal(params.get('dir'), 'asc');
 });
 
 test('Scryfall retries one transient failure and keeps shared requests deduplicated', async () => {
@@ -50,7 +50,7 @@ test('prices retain exact printing, variant, currency, zero and missing values',
   assert.ok(values.every(price => price.printingId === 'printing-a'));
   const noRegular = CardData.normalizeMtg({ ...card, id: 'printing-b', prices: { usd: null, usd_foil: '9.00' } });
   assert.equal(CardPrices.main(noRegular), null); assert.equal(CardPrices.entries(noRegular)[0].printingId, 'printing-b');
-  assert.match(CardPrices.format(values[0]), /CAD/);
+  assert.equal(CardPrices.format(values[0]), null, 'even explicit USD zero requires an exchange rate to display CAD');
   assert.deepEqual(CardPrices.entries({ id: 'selected', metadata: { priceRecords: [{ printingId: 'other', value: 20, currency: 'USD' }] } }), []);
 });
 test('collection matches missing cards by printing identifier rather than response position', async () => {
@@ -78,11 +78,14 @@ test('name normalization preserves original card display names and marks fuzzy m
   assert.equal(card.name, 'Éowyn, Shieldmaiden'); assert.equal(card.metadata.fuzzyMatch, true);
 });
 
-test('Magic remote filters and sort apply to the entire result query', async () => {
+test('Magic remote filters use the same stable source order for both local CAD sort directions', async () => {
   const CardData = require('../js/card-data.js'); let url;
   const provider = CardData.createMtgProvider({ request: async path => { url = new URL(path, 'https://api.scryfall.com'); return { data: [], total_cards: 0 }; } });
   await provider.search({ query: 'dragon', filters: { rarity: ['rare', 'mythic'], color: ['R', 'M'], type: ['Creature'] }, sort: 'price-asc' });
   assert.match(url.searchParams.get('q'), /r:rare or r:mythic/);
   assert.match(url.searchParams.get('q'), /c:r or c:m/); assert.match(url.searchParams.get('q'), /t:creature/);
-  assert.equal(url.searchParams.get('dir'), 'asc');
+  assert.equal(url.searchParams.get('dir'), 'asc'); assert.equal(url.searchParams.get('order'), 'name');
+  const ascending = url.href;
+  await provider.search({ query: 'dragon', filters: { rarity: ['rare', 'mythic'], color: ['R', 'M'], type: ['Creature'] }, sort: 'price-desc' });
+  assert.equal(url.href, ascending);
 });

@@ -263,12 +263,14 @@
     deckEstimate: ['Estimated deck total', 'Total estimado do deck', 'Total estimado del mazo', 'Total estimé du deck', 'Geschätzter Deckpreis'],
     pricedSubtotal: ['Partial subtotal', 'Subtotal parcial', 'Subtotal parcial', 'Sous-total partiel', 'Teilbetrag'],
     copiesPriced: ['copies priced', 'cópias com preço', 'copias con precio', 'exemplaires avec prix', 'Kopien mit Preis'],
-    representativePrintings: ['Available CAD regular price estimates; unspecified printings use a representative edition.', 'Preços normais estimados em CAD; impressões não especificadas usam uma edição representativa.', 'Precios normales estimados en CAD; impresiones no indicadas usan una edición representativa.', 'Prix normaux estimés en CAD ; édition représentative si non précisée.', 'Geschätzte CAD-Normalpreise; bei unbestimmten Ausgaben wird eine repräsentative Ausgabe verwendet.'],
+    representativePrintings: ['Market estimates in CAD. Unspecified printings use a representative edition.', 'Estimativas de mercado em CAD. Impressões não especificadas usam uma edição representativa.', 'Estimaciones de mercado en CAD. Las impresiones no indicadas usan una edición representativa.', 'Estimations du marché en CAD. Une édition représentative est utilisée si aucune impression n’est précisée.', 'Marktwerte in CAD. Für nicht angegebene Drucke wird eine repräsentative Ausgabe verwendet.'],
+    exchangeRateDate: ['Exchange rates from {date}', 'Câmbio de {date}', 'Cambio del {date}', 'Taux du {date}', 'Wechselkurs vom {date}'],
+    marketReference: ['Market reference · {price}', 'Referência de mercado · {price}', 'Referencia de mercado · {price}', 'Prix du marché · {price}', 'Marktwert · {price}'],
     demoNotice: ['Demonstration events and rankings, not real tournament results. Open Competitive Meta for published results.', 'Eventos e classificações demonstrativos, não são resultados reais. Abra Meta competitivo para resultados publicados.', 'Eventos y clasificaciones de demostración, no son resultados reales. Abre Meta competitivo para resultados publicados.', 'Événements et classements de démonstration, pas des résultats réels. Consultez Méta compétitif pour les résultats publiés.', 'Demoveranstaltungen und Ranglisten, keine echten Turnierergebnisse. Veröffentlichte Ergebnisse unter Wettbewerbsmeta.'],
     storeAvailability: ['Store availability', 'Disponibilidade nas lojas', 'Disponibilidad en tiendas', 'Disponibilité en boutique', 'Verfügbarkeit in Läden'],
     cadEstimate: ['Estimated conversion to CAD', 'Conversão estimada para CAD', 'Conversión estimada a CAD', 'Conversion estimée en CAD', 'Geschätzte Umrechnung in CAD'],
     exchangeRateUnavailable: ['CAD conversion unavailable', 'Conversão para CAD indisponível', 'Conversión a CAD no disponible', 'Conversion en CAD indisponible', 'CAD-Umrechnung nicht verfügbar'],
-    storesSectionDesc: ['Open store searches; live stock is not provided by this app.', 'Abra buscas nas lojas; o aplicativo não consulta estoque em tempo real.', 'Abre búsquedas en tiendas; la aplicación no consulta existencias en tiempo real.', 'Ouvrez les recherches des boutiques ; le stock en direct n’est pas fourni.', 'Ladensuche öffnen; keine Live-Bestandsabfrage in dieser App.'],
+    storesSectionDesc: ['See stores and available stock by printing.', 'Consulte lojas e estoque por impressão.', 'Consulta tiendas y existencias por impresión.', 'Consultez les boutiques et le stock par impression.', 'Shops und Bestand je Druck anzeigen.'],
     cardLanguage: ['Card language: English', 'Idioma das cartas: inglês', 'Idioma de cartas: inglés', 'Langue des cartes : anglais', 'Kartensprache: Englisch']
   };
   const languages = ['en', 'pt', 'es', 'fr', 'de'];
@@ -335,7 +337,7 @@ for (const [lang, label] of Object.entries({ en: 'Did you mean:', pt: 'Você qui
 for (const [lang, label] of Object.entries({ en: 'General reference: {price}', pt: 'Referência geral: {price}', es: 'Referencia general: {price}', fr: 'Référence générale : {price}', de: 'Allgemeiner Richtpreis: {price}' })) I18N.dict[lang].generalPriceReference = label;
 for (const [lang, label] of Object.entries({ en: 'View card at', pt: 'Ver carta em', es: 'Ver carta en', fr: 'Voir la carte chez', de: 'Karte ansehen bei' })) I18N.dict[lang].viewCardAtStore = label;
 for (const [lang, label] of Object.entries({ en: 'Lowest store price', pt: 'Menor preço nas lojas', es: 'Menor precio en tiendas', fr: 'Prix boutique le plus bas', de: 'Niedrigster Shoppreis' })) I18N.dict[lang].lowestStorePrice = label;
-for (const [lang, label] of Object.entries({ en: 'Edition price', pt: 'Preço da edição', es: 'Precio de la edición', fr: 'Prix de l’édition', de: 'Preis der Ausgabe' })) I18N.dict[lang].editionPrice = label;
+for (const [lang, label] of Object.entries({ en: 'Approximate edition match', pt: 'Edição aproximada', es: 'Edición aproximada', fr: 'Édition approximative', de: 'Ungefähre Ausgabe' })) I18N.dict[lang].editionPrice = label;
 for (const [lang, labels] of Object.entries({
  en: ['Checking stores…', 'Product page not confirmed. The card remains available here; try another store.'],
  pt: ['Consultando lojas…', 'Página do produto não confirmada. A carta continua disponível aqui; tente outra loja.'],
@@ -367,3 +369,28 @@ for (const [lang, labels] of Object.entries({
  es: ['Precios en CAD sin envío ni impuestos. Confirma el estado, el acabado y las existencias en la tienda.', 'En stock', 'Agotado'],
  de: ['Preise in CAD ohne Steuern und Versand. Zustand, Ausführung und Bestand im Shop prüfen.', 'Auf Lager', 'Ausverkauft']
 })) Object.assign(I18N.dict[lang], Object.fromEntries(['storeQuoteNote', 'inStock', 'outOfStock'].map((key, index) => [key, labels[index]])));
+
+// Retail offer controls and statuses. Keep the protocol values independent of the UI language.
+for (const [lang, labels] of Object.entries({
+  en: ['Condition', 'Finish', 'Any condition', 'Any finish', 'Normal', 'Foil', 'Etched foil', 'Holo', 'Reverse holo',
+    'First edition', 'Unlimited', 'Promo', 'Price expired', 'Try again in {seconds} s', 'No selected store provides live prices',
+    'CAD prices are sorted within each page. Cards without a price appear last.', 'Sort loaded cards together', 'Played'],
+  pt: ['Condição', 'Acabamento', 'Qualquer condição', 'Qualquer acabamento', 'Normal', 'Foil', 'Foil gravado', 'Holo', 'Holo reverso',
+    'Primeira edição', 'Ilimitada', 'Promocional', 'Preço desatualizado', 'Tente em {seconds} s', 'Nenhuma loja selecionada fornece preços ao vivo',
+    'Ordenação em CAD por página. Cartas sem preço ficam no final.', 'Ordenar juntas as cartas carregadas', 'Usada'],
+  es: ['Estado', 'Acabado', 'Cualquier estado', 'Cualquier acabado', 'Normal', 'Foil', 'Foil grabado', 'Holo', 'Holo inverso',
+    'Primera edición', 'Ilimitada', 'Promocional', 'Precio desactualizado', 'Reintentar en {seconds} s', 'Ninguna tienda seleccionada ofrece precios en vivo',
+    'Orden por página en CAD. Las cartas sin precio se muestran al final.', 'Ordenar juntas las cartas cargadas', 'Usada'],
+  fr: ['État', 'Finition', 'Tous les états', 'Toutes les finitions', 'Normale', 'Foil', 'Foil gravé', 'Holo', 'Holo inversée',
+    'Première édition', 'Illimitée', 'Promo', 'Prix périmé', 'Réessayer dans {seconds} s', 'Aucune boutique sélectionnée ne fournit de prix en direct',
+    'Tri en CAD par page. Les cartes sans prix sont placées à la fin.', 'Trier ensemble les cartes chargées', 'Jouée'],
+  de: ['Zustand', 'Ausführung', 'Alle Zustände', 'Alle Ausführungen', 'Normal', 'Foil', 'Etched Foil', 'Holo', 'Reverse Holo',
+    'Erstauflage', 'Unlimitiert', 'Promo', 'Preis veraltet', 'In {seconds} s erneut versuchen', 'Kein ausgewählter Shop liefert aktuelle Preise',
+    'Preise in CAD, pro Seite sortiert. Karten ohne Preis stehen am Ende.', 'Geladene Karten gemeinsam sortieren', 'Gespielt']
+})) {
+  const keys = ['condition', 'finish', 'any_condition', 'any_finish', 'normal', 'foil', 'etched', 'holo', 'reverse-holo',
+    'first', 'unlimited', 'promo', 'stale', 'wait', 'no_provider', 'scope', 'sort_loaded', 'PL'];
+  for (const [i, key] of keys.entries()) I18N.dict[lang]['quote_' + key] = labels[i];
+  for (const [code, name] of Object.entries({ NM: 'Near Mint', LP: 'Lightly Played', SP: 'Slightly Played',
+    MP: 'Moderately Played', HP: 'Heavily Played', DMG: 'Damaged' })) I18N.dict[lang]['quote_' + code] = code + ' · ' + name;
+}

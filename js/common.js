@@ -58,6 +58,8 @@ function initGameNavigation() {
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = label;
+    button.dataset.shortName = { mtg: 'Magic', pokemon: 'Pok\u00e9mon', yugioh: 'Yu-Gi-Oh!', onepiece: 'One Piece' }[game];
+    button.setAttribute('aria-label', label);
     button.setAttribute('aria-pressed', String(CardData.game === game));
     try { CardData.provider(game); } catch { button.disabled = true; button.dataset.i18nTitle = 'unsupportedGame'; }
     button.onclick = () => { window.location.href = `card.html?game=${game}`; };
@@ -142,7 +144,7 @@ function storeSearchUrl(site, card) {
   return site.link(encodeURIComponent(query), game);
 }
 
-function storeCardUrl(site, card, offer = StorePrices.preferred(StorePrices.data(card), [site.id])) {
+function storeCardUrl(site, card, offer = StorePrices.preferred(StorePrices.data(card), [site.id], card)) {
   if (site.category === 'reference') return storeSearchUrl(site, card);
   const game = card.game || CardData.game;
   const origin = new URL(site.link('', game)).origin;
@@ -156,6 +158,7 @@ function storeCardUrl(site, card, offer = StorePrices.preferred(StorePrices.data
   const params = new URLSearchParams({ store: site.id, game: card.game || CardData.game, name: card.name,
     set: card.collection?.name || card.set_name || '', setCode: StorePrices.setCode(card),
     number: card.number ?? card.collector_number ?? '', rarity: card.rarity || '', lang: I18N.current, printingId: card.id || '' });
+  for (const [key, value] of Object.entries(StorePrices.variant(card))) params.set(key, value);
   return `/api/store-link?${params}`;
 }
 
@@ -186,29 +189,29 @@ function renderSidebar() {
 
     <div class="sidebar-menu">
       <div class="sidebar-section" id="sectionFormats">
-        <div class="sidebar-section-header" onclick="toggleSection('sectionFormats')">
+        <button class="sidebar-section-header" type="button" aria-expanded="false" aria-controls="sectionFormatsContent" onclick="toggleSection('sectionFormats')">
           <span class="sec-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M17.56,20.17A5.75,5.75,0,0,1,15,15.39V14a1,1,0,0,0-.55-.89l-2-1a1,1,0,0,0-.9,0l-2,1A1,1,0,0,0,9,14v1.42a5.75,5.75,0,0,1-2.56,4.78A1,1,0,0,0,7,22H17a1,1,0,0,0,.56-1.83Z" fill="currentColor"/><path d="M18,22H6a1,1,0,0,1,0-2H18a1,1,0,0,1,0,2ZM19.45,7.28a1,1,0,0,0-.81-.69l-4-.56L12.89,2.55a1,1,0,0,0-1.78,0L9.34,6l-4,.56a1,1,0,0,0-.81.69,1,1,0,0,0,.26,1L7.67,11,7,14.83a1,1,0,0,0,.39,1,1,1,0,0,0,1,.09L12,14.07l3.56,1.82A1.07,1.07,0,0,0,16,16a1,1,0,0,0,1-1.17L16.33,11l2.86-2.7A1,1,0,0,0,19.45,7.28Z" fill="var(--accent)"/></svg></span>
           <span class="sec-title" data-i18n="formats">Formats de jeu</span>
           <span class="sec-arrow">▼</span>
-        </div>
-        <div class="sidebar-section-content">
+        </button>
+        <div class="sidebar-section-content" id="sectionFormatsContent">
           <ul class="format-links">
-            <li class="${activeFormat === 'all' ? 'active' : ''}" data-format="all" onclick="handleMenuFormatClick('all',event)"><span class="format-dot"></span><span data-i18n="all">Toutes</span></li>
-            <li class="${activeFormat === 'standard' ? 'active' : ''}" data-format="standard" onclick="handleMenuFormatClick('standard',event)"><span class="format-dot"></span><span>Standard</span></li>
-            <li class="${activeFormat === 'pioneer' ? 'active' : ''}" data-format="pioneer" onclick="handleMenuFormatClick('pioneer',event)"><span class="format-dot"></span><span>Pioneer</span></li>
-            <li class="${activeFormat === 'modern' ? 'active' : ''}" data-format="modern" onclick="handleMenuFormatClick('modern',event)"><span class="format-dot"></span><span>Modern</span></li>
-            <li class="${activeFormat === 'commander' ? 'active' : ''}" data-format="commander" onclick="handleMenuFormatClick('commander',event)"><span class="format-dot"></span><span>Commander (EDH)</span></li>
+            <li class="${activeFormat === 'all' ? 'active' : ''}" data-format="all"><button type="button" onclick="handleMenuFormatClick('all',event)"><span class="format-dot"></span><span data-i18n="all">Toutes</span></button></li>
+            <li class="${activeFormat === 'standard' ? 'active' : ''}" data-format="standard"><button type="button" onclick="handleMenuFormatClick('standard',event)"><span class="format-dot"></span><span>Standard</span></button></li>
+            <li class="${activeFormat === 'pioneer' ? 'active' : ''}" data-format="pioneer"><button type="button" onclick="handleMenuFormatClick('pioneer',event)"><span class="format-dot"></span><span>Pioneer</span></button></li>
+            <li class="${activeFormat === 'modern' ? 'active' : ''}" data-format="modern"><button type="button" onclick="handleMenuFormatClick('modern',event)"><span class="format-dot"></span><span>Modern</span></button></li>
+            <li class="${activeFormat === 'commander' ? 'active' : ''}" data-format="commander"><button type="button" onclick="handleMenuFormatClick('commander',event)"><span class="format-dot"></span><span>Commander (EDH)</span></button></li>
           </ul>
         </div>
       </div>
 
       <div class="sidebar-section" id="sectionImport">
-        <div class="sidebar-section-header" onclick="toggleSection('sectionImport')">
+        <button class="sidebar-section-header" type="button" aria-expanded="false" aria-controls="sectionImportContent" onclick="toggleSection('sectionImport')">
           <span class="sec-icon"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M0 1H5L8 3H13V5H3.7457L2.03141 11H4.11144L5.2543 7H16L14 14H0V1Z" fill="var(--accent)"/></svg></span>
           <span class="sec-title" data-i18n="importTitle">Importer un fichier</span>
           <span class="sec-arrow">▼</span>
-        </div>
-        <div class="sidebar-section-content">
+        </button>
+        <div class="sidebar-section-content" id="sectionImportContent">
           <div class="menu-section-body">
             <input type="file" id="arquivoInput" accept=".txt" onchange="handleFileSelected(event)">
             <button class="btn-primary" onclick="processarArquivo()" data-i18n="processFile">Traiter le fichier</button>
@@ -217,23 +220,23 @@ function renderSidebar() {
       </div>
 
       <div class="sidebar-section" id="sectionStores">
-        <div class="sidebar-section-header" onclick="toggleSection('sectionStores')">
+        <button class="sidebar-section-header" type="button" aria-expanded="false" aria-controls="sectionStoresContent" onclick="toggleSection('sectionStores')">
           <span class="sec-icon"><svg width="18" height="18" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" fill="none"><g id="shop"><path fill="none" stroke="var(--accent)" stroke-linecap="square" stroke-miterlimit="10" stroke-width="1.91" d="M7.23,6.27v5.25a2.39,2.39,0,0,1-4.78,0L4.36,6.27Z"></path><path fill="none" stroke="var(--accent)" stroke-linecap="square" stroke-miterlimit="10" stroke-width="1.91" d="M12,6.27v5.25a2.39,2.39,0,1,1-4.77,0V6.27Z"></path><path fill="none" stroke="var(--accent)" stroke-linecap="square" stroke-miterlimit="10" stroke-width="1.91" d="M16.77,6.27v5.25a2.39,2.39,0,1,1-4.77,0V6.27Z"></path><path fill="none" stroke="var(--accent)" stroke-linecap="square" stroke-miterlimit="10" stroke-width="1.91" d="M21.55,11.52a2.39,2.39,0,0,1-4.78,0V6.27h2.87Z"></path><path fill="none" stroke="var(--accent)" stroke-linecap="square" stroke-miterlimit="10" stroke-width="1.91" d="M19.64,13.91V22.5H4.36V13.91h.48a2.39,2.39,0,0,0,2.39-2.39,2.39,2.39,0,1,0,4.77,0,2.39,2.39,0,1,0,4.77,0,2.39,2.39,0,0,0,2.39,2.39Z"></path><polyline fill="none" stroke="var(--accent)" stroke-linecap="square" stroke-miterlimit="10" stroke-width="1.91" points="1.5 22.5 4.36 22.5 19.64 22.5 22.5 22.5"></polyline><rect fill="none" stroke="var(--accent)" stroke-linecap="square" stroke-miterlimit="10" stroke-width="1.91" x="6.27" y="1.5" width="11.45" height="4.77"></rect><rect fill="none" stroke="var(--accent)" stroke-linecap="square" stroke-miterlimit="10" stroke-width="1.91" x="8.18" y="17.73" width="7.64" height="4.77"></rect></g></svg></span>
           <span class="sec-title" data-i18n="stores">Magasins</span>
           <span class="sec-arrow">▼</span>
-        </div>
-        <div class="sidebar-section-content">
+        </button>
+        <div class="sidebar-section-content" id="sectionStoresContent">
           <div class="menu-section-body" id="storeList"></div>
         </div>
       </div>
 
       <div class="sidebar-section" id="sectionCollections">
-        <div class="sidebar-section-header" onclick="toggleSection('sectionCollections')">
+        <button class="sidebar-section-header" type="button" aria-expanded="false" aria-controls="sectionCollectionsContent" onclick="toggleSection('sectionCollections')">
           <span class="sec-icon"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg"><g id="shop-box"><path d="M7 1H4L1 6V15H15V6L12 1H9V6H7V1Z" fill="var(--accent)"></path></g></svg></span>
           <span class="sec-title" data-i18n="collections">Collections</span>
           <span class="sec-arrow">▼</span>
-        </div>
-        <div class="sidebar-section-content">
+        </button>
+        <div class="sidebar-section-content" id="sectionCollectionsContent">
           <div class="menu-set-list" id="setList"></div>
         </div>
       </div>
@@ -285,22 +288,32 @@ async function processarArquivo() {
 }
 
 function initSidebar() {
-
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      closeSidebarDrawer();
-    }
-  });
+  // Native modal dialogs supply the focus trap, Escape and focus restoration.
+  for (const dialog of document.querySelectorAll('dialog')) {
+    dialog.addEventListener('click', event => {
+      if (event.target !== dialog || !event.detail) return;
+      const { left, right, top, bottom } = dialog.getBoundingClientRect();
+      if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) {
+        const cancel = new Event('cancel', { cancelable: true });
+        if (dialog.dispatchEvent(cancel)) dialog.close();
+      }
+    });
+  }
 }
 
 function toggleSidebar() {
   const sidebar = document.getElementById('sidebar');
   if (!sidebar) return;
-
-  if (sidebar.classList.contains('open') || sidebar.classList.contains('mobile-open')) {
-    closeSidebarDrawer();
-  } else {
-    openSidebarDrawer();
+  if (sidebar.open) closeSidebarDrawer();
+  else {
+    hideAutocomplete();
+    sidebar.showModal();
+    const trigger = document.getElementById('hamburgerBtn');
+    trigger.classList.add('active');
+    sidebar.addEventListener('close', () => {
+      trigger.classList.remove('active');
+      trigger.focus({ preventScroll: true });
+    }, { once: true });
   }
 }
 
@@ -308,32 +321,9 @@ function toggleSidebarMobile() {
   toggleSidebar();
 }
 
-function openSidebarDrawer() {
-  const sidebar = document.getElementById('sidebar');
-  const overlay = document.getElementById('menuOverlay');
-  const btn = document.getElementById('hamburgerBtn');
-  if (!sidebar) return;
-
-  sidebar.classList.remove('collapsed');
-  sidebar.classList.add('open');
-  sidebar.classList.add('mobile-open');
-  if (overlay) overlay.classList.add('open');
-  if (btn) btn.classList.add('active');
-  document.body.style.overflow = 'hidden';
-}
-
 function closeSidebarDrawer() {
   const sidebar = document.getElementById('sidebar');
-  const overlay = document.getElementById('menuOverlay');
-  const btn = document.getElementById('hamburgerBtn');
-  if (!sidebar) return;
-
-  sidebar.classList.add('collapsed');
-  sidebar.classList.remove('open');
-  sidebar.classList.remove('mobile-open');
-  if (overlay) overlay.classList.remove('open');
-  if (btn) btn.classList.remove('active');
-  document.body.style.overflow = '';
+  if (sidebar?.open) sidebar.close();
 }
 
 function toggleMenu() {
@@ -360,7 +350,8 @@ function limparResultado() {
 function toggleSection(sectionId) {
   const section = document.getElementById(sectionId);
   if (section) {
-    section.classList.toggle('active');
+    const expanded = section.classList.toggle('active');
+    section.querySelector('.sidebar-section-header').setAttribute('aria-expanded', String(expanded));
     if (sectionId === 'sectionCollections' && section.classList.contains('active') && (!allSetsData || allSetsData.length === 0)) {
       loadSets();
     }
@@ -499,13 +490,8 @@ let collectionsModalSort = 'newest';
 function openCollectionsModal() {
   closeSidebarDrawer();
   const modal = document.getElementById('collectionsModal');
-  const overlay = document.getElementById('collectionsModalOverlay');
-  if (!modal || !overlay) return;
-
-  modal.classList.add('visible');
-  overlay.classList.add('visible');
-  document.body.style.overflow = 'hidden';
-
+  if (!modal || modal.open) return;
+  modal.showModal();
   const searchInput = document.getElementById('collectionsSearchInput');
   if (searchInput) searchInput.value = '';
   collectionsModalSort = 'newest';
@@ -514,11 +500,7 @@ function openCollectionsModal() {
 }
 
 function closeCollectionsModal() {
-  const modal = document.getElementById('collectionsModal');
-  const overlay = document.getElementById('collectionsModalOverlay');
-  if (modal) modal.classList.remove('visible');
-  if (overlay) overlay.classList.remove('visible');
-  document.body.style.overflow = '';
+  document.getElementById('collectionsModal')?.close();
 }
 
 function setCollectionsSort(sortType) {
@@ -622,6 +604,7 @@ function initHeaderSearch() {
   });
 
   input.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') hideAutocomplete();
     if (e.key === 'Enter') {
       hideAutocomplete();
       submitHeaderSearch();
@@ -710,33 +693,6 @@ function clearHeaderSearch() {
   hideAutocomplete();
 }
 
-function openLoginModal() {
-  window.location.href = DeckAccess.allowed() ? 'my-decks.html' : 'login.html';
-}
-
-function openSignupModal() {
-  window.location.href = DeckAccess.allowed() ? 'my-decks.html' : 'login.html?mode=signup';
-}
-
-function closeAuthModals() {
-  document.querySelectorAll('.auth-modal').forEach(m => m.classList.remove('visible'));
-  const overlay = document.getElementById('authModalOverlay');
-  if (overlay) overlay.classList.remove('visible');
-}
-
-function switchToSignup(e) { e && e.preventDefault(); closeAuthModals(); openSignupModal(); }
-function switchToLogin(e) { e && e.preventDefault(); closeAuthModals(); openLoginModal(); }
-
-function handleLoginSubmit(e) {
-  e.preventDefault();
-  openLoginModal();
-}
-
-function handleSignupSubmit(e) {
-  e.preventDefault();
-  openLoginModal();
-}
-
 function updateUserUI() {
   const userActions = document.getElementById('headerUserActions');
   const sidebarActions = document.getElementById('sidebarUserActions');
@@ -776,7 +732,7 @@ function initLangSelector() {
 window.addEventListener('languageChanged', () => {
   updateUserUI();
   if (sites.length) initStores();
-  if (document.getElementById('collectionsModal')?.classList.contains('visible')) filterAndRenderCollections();
+  if (document.getElementById('collectionsModal')?.open) filterAndRenderCollections();
 });
 
 window.addEventListener('pageshow', updateUserUI);

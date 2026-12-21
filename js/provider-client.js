@@ -31,7 +31,7 @@ const ProviderClient = (() => {
             if (response && response.status < 500) break;
             if (!attempt) {
               await response?.body?.cancel().catch(() => {});
-              await new Promise(resolve => setTimeout(resolve, 350));
+              await new Promise(resolve => setTimeout(resolve, 300 + Math.random() * 100));
             }
           }
           if (response.status === 429) {
@@ -42,6 +42,13 @@ const ProviderClient = (() => {
           let data;
           try { data = await response.json(); } catch { throw new CardData.DataError('invalidResponse', 502); }
           if (!data || typeof data !== 'object') throw new CardData.DataError('invalidResponse', 502);
+          // These adapters slice and normalize raw rows again on every page.
+          // Stamp the download once, before caching it.
+          const retrievedAt = new Date(now()).toISOString();
+          const rows = Array.isArray(data) ? data : data.data;
+          if (Array.isArray(rows)) for (const row of rows) {
+            if (row && typeof row === 'object') row._retrievedAt = retrievedAt;
+          }
           const size = JSON.stringify(data).length * 2;
           if (size <= 4 * 1024 * 1024) {
             if (cache.has(path)) { bytes -= cache.get(path).size; cache.delete(path); }
@@ -66,11 +73,20 @@ const ProviderClient = (() => {
       while (index < entries.length) {
         const current = index++;
         try { output[current] = await resolve(entries[current], options); }
-        catch (error) { if (![400, 404].includes(error.status)) throw error; output[current] = null; }
+        catch (error) {
+          if (CardData.isAbort(error) || !options?.partial && ![400, 404].includes(error.status)) throw error;
+          output[current] = null;
+          if (error.status === 429) { index = entries.length; return; }
+        }
       }
     }
     await Promise.all([worker(), worker()]); return output;
   }
-  return { create, collection };
+  // Both community APIs use nonpositive values as unavailable prices.
+  function referencePrice(value) {
+    const prices = typeof CardPrices !== 'undefined' ? CardPrices : require('./prices.js');
+    return prices.decimal(value);
+  }
+  return { create, collection, referencePrice };
 })();
 if (typeof module !== 'undefined') module.exports = ProviderClient;

@@ -13,7 +13,7 @@
   let selected = new URLSearchParams(window.location.search).get('deck');
   let fileRead = 0;
   let readFailed = false;
-  const images = new Map();
+  const catalogCache = new Map();
   const imageRequests = new Map();
   const gameName = game => ({ mtg: 'Magic: The Gathering', pokemon: 'Pokémon TCG', yugioh: 'Yu-Gi-Oh!', onepiece: 'One Piece' })[game] || game;
 
@@ -161,14 +161,33 @@
   function updateSummary() {
     const total = totals(current().cards);
     $('deckSummary').textContent = I18N.t('deckSummary', total);
+    for (const section of $('deckSections').querySelectorAll('[data-section]')) {
+      section.querySelector('.deck-section-title span').textContent = totals(current().cards.filter(card => card.section === section.dataset.section)).quantity;
+    }
+    updateEstimate();
     boxes();
+  }
+  function cachedCard(key) {
+    const entry = catalogCache.get(key);
+    if (!entry) return null;
+    if (entry.expires > Date.now()) return entry.card;
+    catalogCache.delete(key);
+    return null;
+  }
+  function updateEstimate() {
+    const deck = current();
+    const label = $('deckEstimate');
+    if (!label || !deck || !DeckAccess.allowed()) return;
+    const resolved = deck.cards.map(card => cachedCard(imageKey(card, deck.game)));
+    const result = CardPrices.estimate(deck.cards, resolved);
+    label.textContent = result.total ? CardPrices.formatEstimate(result) : '';
   }
   function cardTile(card) {
     const tile = document.createElement('article');
     tile.className = 'deck-card';
     tile.dataset.cardId = card.id;
     tile.innerHTML = `<div class="deck-card-art"><span class="deck-image-fallback" data-i18n="loadingImage">${I18N.t('loadingImage')}</span></div>
-      <h3><span class="deck-copy-count"></span> ${escape(card.name)}</h3>${card.set && card.number ? `<p class="deck-printing">${escape(card.set.toUpperCase())} · ${escape(card.number)}</p>` : ''}<p class="deck-card-status" aria-live="polite"></p>
+      <h3><span class="deck-copy-count"></span> ${escape(card.name)}</h3>${card.set && card.number ? `<p class="deck-printing">${escape(card.set.toUpperCase())} · ${escape(card.number)}</p>` : ''}${card.finish ? `<p class="deck-printing">${escape(card.finish)}</p>` : ''}<p class="deck-card-status" aria-live="polite"></p>
       <div class="deck-card-counts"><label><span data-i18n="requiredCopies">${I18N.t('requiredCopies')}</span><input class="required-count" type="number" min="1" max="1000" step="1" value="${card.quantity}" data-i18n-aria="requiredCardCopies" aria-label="${escape(I18N.t('requiredCardCopies', { name: card.name }))}"></label>
       <label><span data-i18n="ownedCopies">${I18N.t('ownedCopies')}</span><input class="owned-count" type="number" min="0" max="1000" step="1" value="${card.owned}" data-i18n-aria="ownedCardCopies" aria-label="${escape(I18N.t('ownedCardCopies', { name: card.name }))}"></label></div>
       <div class="deck-card-actions"><button type="button" class="deck-button minus" data-i18n-aria="decreaseOwned" aria-label="${escape(I18N.t('decreaseOwned', { name: card.name }))}">−</button><button type="button" class="deck-button plus" data-i18n-aria="increaseOwned" aria-label="${escape(I18N.t('increaseOwned', { name: card.name }))}">+</button><button type="button" class="deck-remove" data-i18n="remove">${I18N.t('remove')}</button></div>`;
@@ -217,7 +236,7 @@
     if (!tile.isConnected) return;
     const art = tile.matches('.deck-cover') ? tile : tile.querySelector('.deck-card-art');
     I18N.bind(art.querySelector('.deck-image-fallback'), 'imageUnavailable');
-    if (!url || !/^https:\/\//i.test(url)) return;
+    if (!url || !/^(?:https:\/\/|(?:assets\/images|\/api)\/yugioh\/(?:images\/)?\d+\.jpg$)/i.test(url)) return;
     if (art.querySelector('img')?.getAttribute('src') === url) return;
     art.querySelector('img')?.remove();
     const img = document.createElement('img');
@@ -239,7 +258,8 @@
     const missing = [];
     for (const item of items) {
       const key = imageKey(item.card, game);
-      if (images.has(key)) { showImage(item.tile, item.card, images.get(key)); continue; }
+      const cached = cachedCard(key);
+      if (cached) { showImage(item.tile, item.card, cached.image); continue; }
       if (!imageRequests.has(key)) {
         let resolve;
         const promise = new Promise(done => { resolve = done; });
@@ -251,20 +271,28 @@
         showImage(item.tile, item.card, url);
       });
     }
-    // Pokémon resolves one printing at a time so a missing source response cannot
-    // discard images already found for the rest of the deck.
-    const batchSize = game === 'pokemon' ? 1 : 30;
+    const batchSize = game === 'mtg' ? 30 : 1;
     for (let offset = 0; offset < missing.length; offset += batchSize) {
       const batch = missing.slice(offset, offset + batchSize);
       let result = [];
-      if (DeckAccess.allowed()) {
-        try { result = await CardData.provider(game).collection(batch.map(item => item.card)); } catch { /* Editing works offline. */ }
+      if (DeckAccess.allowed() && batch.some(item => item.tile.isConnected || current()?.cards.some(card => imageKey(card, current().game) === item.key))) {
+        try { result = await CardData.provider(game).collection(batch.map(item => item.card), { partial: true }); } catch { /* Editing works offline. */ }
       }
       batch.forEach((item, index) => {
-        const url = result[index]?.images?.normal || result[index]?.images?.small || null;
-        if (url) images.set(item.key, url);
+        const card = result[index];
+        const url = card?.images?.normal || card?.images?.small || null;
+        const expires = Date.parse(card?.fetchedAt) + 300000;
+        if (card && expires > Date.now()) {
+          // Reuse the image lookup for market estimates, without persisting
+          // provider data in the user's library or renewing its source TTL.
+          const record = { id: card.id, game, source: card.source, collection: card.collection, number: card.number,
+            image: url, metadata: { priceRecords: CardPrices.entries(card) } };
+          if (catalogCache.size >= 1200) catalogCache.delete(catalogCache.keys().next().value);
+          catalogCache.set(item.key, { card: record, expires });
+        }
         imageRequests.delete(item.key); item.resolve(url);
       });
+      if (typeof document !== 'undefined' && current()?.game === game) updateEstimate();
     }
   }
   function detail(animate = true) {
@@ -272,7 +300,7 @@
     if (!deck) return;
     $('deckDetail').getAnimations?.().forEach(animation => animation.cancel());
     $('deckDetail').inert = false;
-    $('deckDetail').innerHTML = `<div class="deck-detail-heading"><div><p class="deck-eyebrow" data-i18n="yourList">${I18N.t('yourList')}</p><h2 id="deckTitle"></h2><p id="deckSummary" class="deck-note"></p></div></div>
+    $('deckDetail').innerHTML = `<div class="deck-detail-heading"><div><p class="deck-eyebrow" data-i18n="yourList">${I18N.t('yourList')}</p><h2 id="deckTitle"></h2><p id="deckSummary" class="deck-note"></p><p id="deckEstimate" class="deck-note market-reference"></p></div></div>
       <form id="renameDeck" class="deck-inline-form"><label for="deckName"><span data-i18n="deckName">${I18N.t('deckName')}</span><input id="deckName" maxlength="100" required></label><button class="deck-button" type="submit" data-i18n="rename">${I18N.t('rename')}</button><button id="deleteDeck" class="deck-button deck-delete" type="button" data-i18n="deleteDeck">${I18N.t('deleteDeck')}</button></form>
       <details class="deck-add"><summary data-i18n="addCard">${I18N.t('addCard')}</summary><form id="addCard" class="deck-inline-form"><label><span data-i18n="cardName">${I18N.t('cardName')}</span><input id="addName" maxlength="200" data-i18n="cardExample" placeholder="${I18N.t('cardExample')}" required></label><label><span data-i18n="requiredCopies">${I18N.t('requiredCopies')}</span><input id="addQuantity" type="number" min="1" max="1000" step="1" value="1" required></label><label><span data-i18n="section">${I18N.t('section')}</span><select id="addSection"><option value="main" data-i18n="mainDeck">${I18N.t('mainDeck')}</option><option value="sideboard" data-i18n="sideboard">${I18N.t('sideboard')}</option></select></label><button class="deck-button" type="submit" data-i18n="add">${I18N.t('add')}</button></form><p id="addError" class="deck-error" role="alert"></p></details>
       <div id="deckSections"></div>`;
@@ -319,7 +347,7 @@
       const parsed = DeckImport.parse(`${quantity} ${name}`, { game: deck.game, requireQuantity: true });
       if (parsed.warnings.length || parsed.entries.length !== 1) return;
       const entry = { ...parsed.entries[0], section };
-      const existing = deck.cards.find(card => card.name.toLowerCase() === entry.name.toLowerCase() && card.section === section && (card.set || '') === (entry.set || '') && (card.number || '') === (entry.number || ''));
+      const existing = deck.cards.find(card => card.name.toLowerCase() === entry.name.toLowerCase() && card.section === section && (card.set || '') === (entry.set || '') && (card.number || '') === (entry.number || '') && card.finish === entry.finish);
       if (existing ? existing.quantity + quantity > 1000 : deck.cards.length >= 1000) {
         I18N.bind($('addError'), 'deckCardLimit'); return;
       }
@@ -333,6 +361,7 @@
       if (deck.game === 'pokemon' && section === 'sideboard' && !cards.length) continue;
       const group = document.createElement('section');
       group.className = 'deck-section';
+      group.dataset.section = section;
       group.innerHTML = `<h3 class="deck-section-title"><b data-i18n="${title}">${I18N.t(title)}</b> <span>${totals(cards).quantity}</span></h3><div class="deck-card-grid"></div>`;
       if (!cards.length) group.querySelector('.deck-card-grid').innerHTML = `<p class="deck-note" data-i18n="emptyDeckSection">${I18N.t('emptyDeckSection')}</p>`;
       for (const card of cards) {
@@ -348,6 +377,9 @@
       items.forEach((item, index) => enter(item.tile, Math.min(index * 35, 175)));
     }
     void loadImages(items, deck.game);
+    if (items.length) void CardPrices.ready.then(() => {
+      if (typeof document !== 'undefined' && current() === deck) updateEstimate();
+    });
   }
   function preview() {
     let parsed;

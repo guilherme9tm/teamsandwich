@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title data-i18n="catalogPageTitle">Résultats — Team Sandwich</title>
   <meta name="description" data-i18n-content="siteDescription" content="Résultats de recherche de cartes MTG">
   <link rel="icon" href="assets/icons/favicon.ico">
@@ -18,14 +18,12 @@
 
 <div class="app-container" id="appContainer">
 
-  <aside class="sidebar collapsed" id="sidebar"></aside>
-
-  <div class="menu-overlay" id="menuOverlay" onclick="toggleSidebarMobile()"></div>
+  <dialog class="sidebar" id="sidebar" data-i18n-aria="navigation"></dialog>
 
   <div class="main-layout" id="mainLayout">
 
     <header class="header" id="header">
-      <button class="hamburger-btn" id="hamburgerBtn" onclick="toggleSidebarMobile()" data-i18n-aria="openMenu" aria-label="Open menu">
+      <button class="hamburger-btn" id="hamburgerBtn" aria-controls="sidebar" aria-haspopup="dialog" onclick="toggleSidebarMobile()" data-i18n-aria="openMenu" aria-label="Open menu">
         <span></span><span></span><span></span>
       </button>
 
@@ -35,7 +33,7 @@
 
       <div class="header-search-container">
         <div class="search-input-wrapper">
-          <input type="text" id="headerSearchInput" class="search-input" data-i18n="searchPlaceholder" placeholder="Rechercher une carte, collection, numéro...">
+          <input type="text" id="headerSearchInput" data-i18n-aria="searchPlaceholder" class="search-input" data-i18n="searchPlaceholder" placeholder="Rechercher une carte, collection, numéro...">
           <button data-i18n-aria="clear" class="search-clear-btn" id="searchClearBtn" onclick="clearHeaderSearch()">&times;</button>
           <button data-i18n-aria="search" class="search-btn" id="searchSubmitBtn" onclick="submitHeaderSearch()">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
@@ -53,10 +51,7 @@
         </select>
       </div>
 
-      <div class="user-actions" id="headerUserActions">
-        <button class="btn-login-header" onclick="openLoginModal()" data-i18n="login">Connexion</button>
-        <button class="btn-signup-header" onclick="openSignupModal()" data-i18n="signup">S'inscrire</button>
-      </div>
+      <div class="user-actions" id="headerUserActions"></div>
     </header>
 
     <section class="search-info" id="searchInfo">
@@ -76,7 +71,7 @@
       <div class="filters-desktop">
         
         <div class="filter-dropdown" id="filterPrice">
-          <button class="filter-dropdown-btn" onclick="toggleFilterDropdown('filterPrice')">
+          <button class="filter-dropdown-btn" aria-expanded="false" onclick="toggleFilterDropdown('filterPrice')">
             <span data-i18n="sortByPrice">Trier par prix</span>
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"></polyline></svg>
           </button>
@@ -91,7 +86,7 @@
         </div>
 
         <div class="filter-dropdown" id="filterRarity">
-          <button class="filter-dropdown-btn" onclick="toggleFilterDropdown('filterRarity')">
+          <button class="filter-dropdown-btn" aria-expanded="false" onclick="toggleFilterDropdown('filterRarity')">
             <span data-i18n="filterByRarity">Rarité</span>
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"></polyline></svg>
           </button>
@@ -104,7 +99,7 @@
         </div>
 
         <div class="filter-dropdown" id="filterColor">
-          <button class="filter-dropdown-btn" onclick="toggleFilterDropdown('filterColor')">
+          <button class="filter-dropdown-btn" aria-expanded="false" onclick="toggleFilterDropdown('filterColor')">
             <span data-i18n="filterByColor">Couleur</span>
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"></polyline></svg>
           </button>
@@ -120,7 +115,7 @@
         </div>
 
         <div class="filter-dropdown" id="filterType">
-          <button class="filter-dropdown-btn" onclick="toggleFilterDropdown('filterType')">
+          <button class="filter-dropdown-btn" aria-expanded="false" onclick="toggleFilterDropdown('filterType')">
             <span data-i18n="filterByType">Type</span>
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"></polyline></svg>
           </button>
@@ -142,7 +137,7 @@
         </button>
       </div>
 
-      <button class="filters-mobile-btn" id="filtersMobileBtn" onclick="openFilterDrawer()">
+      <button class="filters-mobile-btn" id="filtersMobileBtn" aria-haspopup="dialog" aria-controls="filterDrawer" onclick="openFilterDrawer()">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
         <span data-i18n="filters">Filtres</span>
         <span class="filter-badge" id="filterBadge" style="display:none;">0</span>
@@ -176,74 +171,22 @@
   </div>
 </div>
 
-<div class="filter-drawer-overlay" id="filterDrawerOverlay" onclick="closeFilterDrawer()"></div>
-<div class="filter-drawer" id="filterDrawer">
+<dialog class="filter-drawer" id="filterDrawer" data-i18n-aria="filters">
   <div class="filter-drawer-header">
     <h3 data-i18n="filters">Filtres</h3>
     <button data-i18n-aria="close" class="filter-drawer-close" onclick="closeFilterDrawer()">&times;</button>
   </div>
-  <div class="filter-drawer-body">
-    
-    <div class="filter-drawer-section">
-      <h4 data-i18n="sortByPrice">Trier par prix</h4>
-      <div class="filter-drawer-options">
-        <button class="filter-drawer-chip" data-value="price-asc" onclick="setFilterSort('price-asc')">
-          <span data-i18n="priceLowToHigh">Moins cher → Plus cher</span>
-        </button>
-        <button class="filter-drawer-chip" data-value="price-desc" onclick="setFilterSort('price-desc')">
-          <span data-i18n="priceHighToLow">Plus cher → Moins cher</span>
-        </button>
-      </div>
-    </div>
-    
-    <div class="filter-drawer-section">
-      <h4 data-i18n="filterByRarity">Rarité</h4>
-      <div class="filter-drawer-options">
-        <label class="filter-checkbox"><input type="checkbox" value="common" onchange="updateFilters()"><span data-i18n="rarityCommon">Common</span></label>
-        <label class="filter-checkbox"><input type="checkbox" value="uncommon" onchange="updateFilters()"><span data-i18n="rarityUncommon">Uncommon</span></label>
-        <label class="filter-checkbox"><input type="checkbox" value="rare" onchange="updateFilters()"><span data-i18n="rarityRare">Rare</span></label>
-        <label class="filter-checkbox"><input type="checkbox" value="mythic" onchange="updateFilters()"><span data-i18n="rarityMythic">Mythic Rare</span></label>
-      </div>
-    </div>
-    
-    <div class="filter-drawer-section">
-      <h4 data-i18n="filterByColor">Couleur</h4>
-      <div class="filter-drawer-options">
-        <label class="filter-checkbox"><input type="checkbox" value="W" onchange="updateFilters()"><img src="https://svgs.scryfall.io/card-symbols/W.svg" data-i18n-alt="colorWhite" alt="White" class="mana-symbol-icon"><span data-i18n="colorWhite">Blanc</span></label>
-        <label class="filter-checkbox"><input type="checkbox" value="U" onchange="updateFilters()"><img src="https://svgs.scryfall.io/card-symbols/U.svg" data-i18n-alt="colorBlue" alt="Blue" class="mana-symbol-icon"><span data-i18n="colorBlue">Bleu</span></label>
-        <label class="filter-checkbox"><input type="checkbox" value="B" onchange="updateFilters()"><img src="https://svgs.scryfall.io/card-symbols/B.svg" data-i18n-alt="colorBlack" alt="Black" class="mana-symbol-icon"><span data-i18n="colorBlack">Noir</span></label>
-        <label class="filter-checkbox"><input type="checkbox" value="R" onchange="updateFilters()"><img src="https://svgs.scryfall.io/card-symbols/R.svg" data-i18n-alt="colorRed" alt="Red" class="mana-symbol-icon"><span data-i18n="colorRed">Rouge</span></label>
-        <label class="filter-checkbox"><input type="checkbox" value="G" onchange="updateFilters()"><img src="https://svgs.scryfall.io/card-symbols/G.svg" data-i18n-alt="colorGreen" alt="Green" class="mana-symbol-icon"><span data-i18n="colorGreen">Vert</span></label>
-        <label class="filter-checkbox"><input type="checkbox" value="C" onchange="updateFilters()"><img src="https://svgs.scryfall.io/card-symbols/C.svg" data-i18n-alt="colorColorless" alt="Colorless" class="mana-symbol-icon"><span data-i18n="colorColorless">Incolore</span></label>
-        <label class="filter-checkbox"><input type="checkbox" value="M" onchange="updateFilters()"><img src="https://svgs.scryfall.io/card-symbols/WU.svg" data-i18n-alt="colorMulticolor" alt="Multicolor" class="mana-symbol-icon"><span data-i18n="colorMulticolor">Multicolore</span></label>
-      </div>
-    </div>
-    
-    <div class="filter-drawer-section">
-      <h4 data-i18n="filterByType">Type</h4>
-      <div class="filter-drawer-options">
-        <label class="filter-checkbox"><input type="checkbox" value="Creature" onchange="updateFilters()"><span data-i18n="typeCreature">Creature</span></label>
-        <label class="filter-checkbox"><input type="checkbox" value="Instant" onchange="updateFilters()"><span data-i18n="typeInstant">Instant</span></label>
-        <label class="filter-checkbox"><input type="checkbox" value="Sorcery" onchange="updateFilters()"><span data-i18n="typeSorcery">Sorcery</span></label>
-        <label class="filter-checkbox"><input type="checkbox" value="Artifact" onchange="updateFilters()"><span data-i18n="typeArtifact">Artifact</span></label>
-        <label class="filter-checkbox"><input type="checkbox" value="Enchantment" onchange="updateFilters()"><span data-i18n="typeEnchantment">Enchantment</span></label>
-        <label class="filter-checkbox"><input type="checkbox" value="Planeswalker" onchange="updateFilters()"><span data-i18n="typePlaneswalker">Planeswalker</span></label>
-        <label class="filter-checkbox"><input type="checkbox" value="Land" onchange="updateFilters()"><span data-i18n="typeLand">Land</span></label>
-        <label class="filter-checkbox"><input type="checkbox" value="Battle" onchange="updateFilters()"><span data-i18n="typeBattle">Battle</span></label>
-      </div>
-    </div>
-  </div>
+  <div class="filter-drawer-body"></div>
   <div class="filter-drawer-footer">
     <button class="btn-secondary" onclick="clearAllFilters()" data-i18n="clearFilters">Effacer les filtres</button>
     <button class="btn-primary" onclick="closeFilterDrawer()" data-i18n="apply">OK</button>
   </div>
-</div>
+</dialog>
 
-<div class="collections-modal-overlay" id="collectionsModalOverlay" onclick="closeCollectionsModal()"></div>
-<div class="collections-modal" id="collectionsModal">
+<dialog class="collections-modal" id="collectionsModal" data-i18n-aria="allCollections">
   <div class="collections-modal-header">
     <h2 data-i18n="allCollections">Toutes les Collections</h2>
-    <button class="modal-close-btn" onclick="closeCollectionsModal()">&times;</button>
+    <button class="modal-close-btn" data-i18n-aria="close" onclick="closeCollectionsModal()">&times;</button>
   </div>
   <div class="collections-modal-toolbar">
     <div class="collections-search-wrapper">
@@ -260,30 +203,7 @@
   <div class="collections-modal-body">
     <div class="collections-grid" id="collectionsGrid"></div>
   </div>
-</div>
-
-<div class="modal-overlay" id="authModalOverlay" onclick="closeAuthModals()"></div>
-<div class="auth-modal" id="loginModal">
-  <button class="modal-close-btn" onclick="closeAuthModals()">&times;</button>
-  <h2 data-i18n="modalLoginTitle">Connexion à votre compte</h2>
-  <form id="loginForm" onsubmit="handleLoginSubmit(event)">
-    <div class="input-group"><input type="email" id="loginEmail" autocomplete="email" required data-i18n="emailPlaceholder" placeholder="Adresse e-mail"></div>
-    <div class="input-group"><input type="password" id="loginPassword" autocomplete="current-password" required data-i18n="passwordPlaceholder" placeholder="Mot de passe"></div>
-    <button type="submit" class="btn-primary auth-submit-btn" data-i18n="modalLoginBtn">Se connecter</button>
-  </form>
-  <p class="auth-switch" onclick="switchToSignup(event)"><a href="#" data-i18n="dontHaveAccount">Pas encore de compte ? S'inscrire</a></p>
-</div>
-<div class="auth-modal" id="signupModal">
-  <button class="modal-close-btn" onclick="closeAuthModals()">&times;</button>
-  <h2 data-i18n="modalSignupTitle">Créer un compte</h2>
-  <form id="signupForm" onsubmit="handleSignupSubmit(event)">
-    <div class="input-group"><input type="text" id="signupUsername" autocomplete="nickname" required data-i18n="usernamePlaceholder" placeholder="Nom d'utilisateur"></div>
-    <div class="input-group"><input type="email" id="signupEmail" autocomplete="email" required data-i18n="emailPlaceholder" placeholder="Adresse e-mail"></div>
-    <div class="input-group"><input type="password" id="signupPassword" autocomplete="new-password" required data-i18n="passwordPlaceholder" placeholder="Mot de passe"></div>
-    <button type="submit" class="btn-primary auth-submit-btn" data-i18n="modalSignupBtn">S'inscrire</button>
-  </form>
-  <p class="auth-switch" onclick="switchToLogin(event)"><a href="#" data-i18n="alreadyHaveAccount">Vous avez déjà un compte ? Se connecter</a></p>
-</div>
+</dialog>
 
 <script src="js/storage.js"></script>
   <script src="js/card-data.js"></script>
@@ -292,6 +212,7 @@
   <script src="js/yugioh-provider.js"></script>
   <script src="js/onepiece-provider.js"></script>
   <script src="js/prices.js"></script>
+  <script src="js/offer-model.js"></script>
   <script src="js/store-prices.js"></script>
 <script src="js/deck-import.js"></script>
   <script src="js/i18n.js"></script>

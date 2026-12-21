@@ -1,5 +1,5 @@
 // Same-origin access to the fixed public TCGdex API. No client-supplied hosts.
-function createPokemonData({ fetchImpl = fetch, now = Date.now, interval = 150 } = {}) {
+function createPokemonData({ fetchImpl = fetch, now = Date.now, interval = 150, timeout = 10000, cardTtl = 300000 } = {}) {
   const cache = new Map(), pending = new Map();
   const lanes = [Promise.resolve(), Promise.resolve()];
   let next = 0, start = Promise.resolve(), cooldown = 0, bytes = 0;
@@ -25,14 +25,14 @@ function createPokemonData({ fetchImpl = fetch, now = Date.now, interval = 150 }
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
           response = await fetchImpl(`https://api.tcgdex.net/v2/en${key}`, {
-            headers: { Accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(10000)
+            headers: { Accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(timeout)
           });
         } catch { if (attempt) throw fail('sourceUnavailable'); }
         if (response && response.status < 500) break;
         if (!attempt) {
           await response?.body?.cancel().catch(() => {});
           response = null;
-          await new Promise(resolve => setTimeout(resolve, 350));
+          await new Promise(resolve => setTimeout(resolve, 300 + Math.random() * 100));
         }
       }
       if (response.status === 429) {
@@ -47,12 +47,21 @@ function createPokemonData({ fetchImpl = fetch, now = Date.now, interval = 150 }
       let data;
       try { data = JSON.parse(text); } catch { throw fail('invalidResponse'); }
       if (!data || typeof data !== 'object') throw fail('invalidResponse');
-      const size = text.length * 2;
+      const collectedAt = now();
+      if (path.startsWith('/cards')) {
+        const cards = path === '/cards' ? data : [data];
+        if (!Array.isArray(cards) || cards.some(card => typeof card?.id !== 'string' || typeof card.name !== 'string')
+          || path !== '/cards' && data.id !== path.slice('/cards/'.length)) throw fail('invalidResponse');
+        const timestamp = new Date(collectedAt).toISOString();
+        for (const card of cards) card._retrievedAt = timestamp;
+      }
+      const size = JSON.stringify(data).length * 2;
+      if (size > 4 * 1024 * 1024) return data;
       if (cache.has(key)) { bytes -= cache.get(key).size; cache.delete(key); }
       while (cache.size && (cache.size >= 100 || bytes + size > 4 * 1024 * 1024)) {
         const oldest = cache.keys().next().value; bytes -= cache.get(oldest).size; cache.delete(oldest);
       }
-      cache.set(key, { data, size, expires: now() + (path.startsWith('/cards') ? 300000 : 3600000) }); bytes += size;
+      cache.set(key, { data, size, expires: collectedAt + (path.startsWith('/cards') ? cardTtl : 3600000) }); bytes += size;
       return data;
     });
     lanes[lane] = task.catch(() => {});

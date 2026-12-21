@@ -6,7 +6,7 @@ const { once } = require('node:events');
 const { createStorePrices } = require('../server/store-prices');
 const { createStoreLinks } = require('../server/store-links');
 const { createServer } = require('../server');
-const source = fs.readFileSync('js/store-prices.js', 'utf8');
+const source = fs.readFileSync('js/offer-model.js', 'utf8') + '\n' + fs.readFileSync('js/store-prices.js', 'utf8');
 const card = { game: 'mtg', name: 'Lightning Bolt', set: 'Magic 2010', number: '146' };
 const product = { title: 'Lightning Bolt [146] [Magic 2010]', handle: 'bolt', type: 'MTG Single',
   available: true, price_min: '1.25', price_max: '1.25', variants: [] };

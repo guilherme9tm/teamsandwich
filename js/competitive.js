@@ -208,7 +208,7 @@ const Competitive = (() => {
   function deckText(deck) {
     return ['main', 'sideboard'].map(section => {
       const entries = deck.entries.filter(entry => entry.section === section);
-      return entries.length ? `${section === 'main' ? 'Deck' : 'Sideboard'}\n${entries.map(entry => `${entry.quantity} ${entry.name}${entry.set && entry.number ? ` (${entry.set}) ${entry.number}` : ''}`).join('\n')}` : '';
+      return entries.length ? `${section === 'main' ? 'Deck' : 'Sideboard'}\n${entries.map(DeckImport.formatEntry).join('\n')}` : '';
     }).filter(Boolean).join('\n\n');
   }
   function renderDeck() {
@@ -226,9 +226,8 @@ const Competitive = (() => {
   }
   function renderDeckPrice() {
     if (!deckPriceState) return;
-    const { subtotal, priced, complete, total } = deckPriceState;
     delete byId('deckPrice').dataset.i18n;
-    byId('deckPrice').textContent = `${I18N.t(complete ? 'deckEstimate' : 'pricedSubtotal')}: ${priced ? CardPrices.format({ value: subtotal, currency: 'CAD' }, I18N.current) : I18N.t('priceUnavailable')} · ${priced}/${total} ${I18N.t('copiesPriced')} · ${I18N.t('representativePrintings')}`;
+    byId('deckPrice').textContent = CardPrices.formatEstimate(deckPriceState);
   }
   async function openDeck(deck) {
     currentDeck = deck;
@@ -250,14 +249,14 @@ const Competitive = (() => {
       figure.append(art, caption); images.append(figure); return figure;
     });
     if (!byId('deckDialog').open) byId('deckDialog').showModal();
-    let subtotal = 0; let priced = 0; let total = 0;
+    const resolved = [];
     try {
       if (signal.aborted) return;
       const cardProvider = CardData.provider(deck.game);
       const batchSize = deck.game === 'mtg' ? 75 : 30;
       for (let offset = 0; offset < deck.entries.length; offset += batchSize) {
         const entries = deck.entries.slice(offset, offset + batchSize);
-        const cards = await cardProvider.collection(entries, { signal });
+        const cards = await cardProvider.collection(entries, { signal, partial: true });
         if (signal.aborted) return;
         entries.forEach((entry, index) => {
           const card = cards[index];
@@ -285,11 +284,16 @@ const Competitive = (() => {
         if (deck.provenance !== 'local') continue;
         await CardPrices.ready;
         if (signal.aborted) return;
-        entries.forEach((entry, index) => { const price = cards[index] ? CardPrices.toCAD(CardPrices.main(cards[index])) : null; total += entry.quantity; if (price) { subtotal += price.value * entry.quantity; priced += entry.quantity; } });
-        deckPriceState = { subtotal, priced, complete: priced === total && offset + entries.length >= deck.entries.length, total: deck.entries.reduce((sum, entry) => sum + entry.quantity, 0) };
+        resolved.push(...cards);
+        deckPriceState = CardPrices.estimate(deck.entries, resolved);
         renderDeckPrice();
       }
-    } catch (error) { if (!signal.aborted) { deckPriceState = null; I18N.bind(byId('deckPrice'), error.code || error.message || 'sourceUnavailable'); } }
+    } catch (error) {
+      if (signal.aborted || deck.provenance !== 'local') return;
+      // A failed later batch must not erase a confirmed subtotal.
+      deckPriceState = CardPrices.estimate(deck.entries, resolved);
+      renderDeckPrice();
+    }
   }
   async function compare() {
     comparisonController?.abort(); comparisonController = new AbortController();

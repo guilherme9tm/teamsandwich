@@ -109,12 +109,6 @@ function selectFormatFromHome(fmt) {
 function selectFormat(fmt, e) {
   if (e) e.stopPropagation();
   selectFormatFromHome(fmt);
-  if (window.innerWidth <= 768) {
-    const sidebar = document.getElementById("sidebar");
-    const overlay = document.getElementById("menuOverlay");
-    if (sidebar) sidebar.classList.remove("mobile-open");
-    if (overlay) overlay.classList.remove("open");
-  }
 }
 
 function renderHomepageEvents(fmt) {
@@ -316,21 +310,13 @@ async function loadHeroCards() {
       heroPrices.push({ element: price, card });
       item.append(frame, name, price); grid.append(item);
     });
-    updateHeroPrices();
-    await Promise.all(cards.map(async card => {
-      const paint = data => {
-        if (generation !== heroGeneration) return;
-        card._storePriceData = data; updateHeroPrices();
-      };
-      paint(await StorePrices.get(card, () => generation === heroGeneration, paint));
-    }));
+    await loadHeroPrices();
   } catch (error) {
     if (generation !== heroGeneration) return;
     I18N.bind(status, error.code || 'sourceUnavailable'); grid.replaceChildren(status);
     const retry = document.createElement('button'); retry.className = 'btn-secondary'; I18N.bind(retry, 'retry'); retry.onclick = loadHeroCards; grid.append(retry);
   }
 }
-window.addEventListener('pricesChanged', updateHeroPrices);
 window.addEventListener('languageChanged', updateHeroPrices);
 async function loadPopularSets() {
   const grid = document.getElementById("popularSetsGrid");
@@ -386,4 +372,15 @@ document.addEventListener("DOMContentLoaded", () => {
 
 
 window.addEventListener('storesChanged', renderHomeStores);
-window.addEventListener('storesChanged', updateHeroPrices);
+async function loadHeroPrices() {
+  updateHeroPrices();
+  await Promise.all(heroPrices.map(async ({ card, element }) => {
+    const paint = value => {
+      if (!element.isConnected) return;
+      card._storePriceData = value;
+      StorePrices.paintPrice(element, card);
+    };
+    paint(await StorePrices.get(card, () => element.isConnected, paint));
+  }));
+}
+window.addEventListener('storesChanged', loadHeroPrices);
